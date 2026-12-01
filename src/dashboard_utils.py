@@ -13,6 +13,11 @@ MONTH_NAMES = [
     "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
     "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
 ]
+JOURNEY_STEPS = (
+    "Diagnostic régional",
+    "Comparaison multi-régions",
+    "Simulation & Pistes",
+)
 
 REQUIRED_COLUMNS = {
     "Annee", "Mois_No", "Mois_Nom", "Region_Nom", "Arrivees", "Nuitees",
@@ -92,3 +97,28 @@ def render_source_note() -> None:
             prévision économétrique.
             """
         )
+
+
+def render_journey_banner(active_step: int) -> None:
+    """Affiche l'étape active du parcours analytique en trois pages."""
+    if active_step not in range(1, len(JOURNEY_STEPS) + 1):
+        raise ValueError(f"Étape de parcours invalide : {active_step}")
+
+    with st.container(border=True):
+        columns = st.columns(len(JOURNEY_STEPS))
+        for step_number, (column, title) in enumerate(
+            zip(columns, JOURNEY_STEPS),
+            start=1,
+        ):
+            label = f"Étape {step_number}/3\n{title}"
+            if step_number == active_step:
+                column.info(f"**{label}**")
+            else:
+                column.caption(label)
+
+
+def render_page_transition(target_page: str, label: str, description: str) -> None:
+    """Ajoute un lien direct vers l'étape suivante du parcours."""
+    with st.container(border=True):
+        st.markdown(f"**Étape suivante :** {description}")
+        st.page_link(target_page, label=label)

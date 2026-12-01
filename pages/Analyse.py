@@ -10,7 +10,11 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src.dashboard_utils import render_source_note
+from src.dashboard_utils import (
+    render_journey_banner,
+    render_page_transition,
+    render_source_note,
+)
 
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "processed" / "master_data.csv"
@@ -197,6 +201,11 @@ def _render_seasonality_line(
     selected_regions: list[str],
 ) -> None:
     """Affiche les profils mensuels avec une légende Plotly interactive."""
+    st.markdown("**Profil saisonnier comparé — part des nuitées par mois**")
+    st.caption(
+        "Objectif visé : comparer la forme de la saisonnalité entre régions, "
+        "indépendamment de leurs volumes totaux."
+    )
     chart = px.line(
         seasonality.sort_values("Mois_No"),
         x="Mois_Nom",
@@ -213,7 +222,6 @@ def _render_seasonality_line(
             "Part_nuitees_pct": "Part des nuitées sur la période (%)",
             "Region_Affichee": "Région",
         },
-        title="Profil saisonnier comparé — part des nuitées par mois",
     )
     chart.update_layout(
         height=440,
@@ -269,6 +277,11 @@ def _render_heatmap(
     )
     matrix.index = [region_key_to_label.get(key, key) for key in matrix.index]
     matrix.columns = MONTH_NAMES
+    st.markdown("**Matrice de saisonnalité — part des nuitées par mois**")
+    st.caption(
+        "Objectif visé : repérer rapidement les mois forts et faibles de chaque "
+        "région pour cibler les périodes à développer."
+    )
     chart = px.imshow(
         matrix,
         x=MONTH_NAMES,
@@ -281,7 +294,6 @@ def _render_heatmap(
             "y": "Région",
             "color": "Part des nuitées (%)",
         },
-        title="Matrice de saisonnalité — part des nuitées par mois",
     )
     chart.update_layout(
         height=max(350, min(720, 42 * len(region_order) + 150)),
@@ -357,6 +369,11 @@ def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> Non
         categories=selected_regions,
         ordered=True,
     )
+    st.markdown("**Structure de clientèle — Suisse et étranger**")
+    st.caption(
+        "Objectif visé : comparer le poids des nuitées des résidents suisses "
+        "et des visiteurs étrangers dans chaque région."
+    )
     chart = px.bar(
         clientele_longue,
         x="Part_pct",
@@ -381,7 +398,6 @@ def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> Non
             "Origine": "Clientèle",
             "Nuitees": "Nuitées",
         },
-        title="Structure de clientèle — Suisse et étranger",
     )
     chart.update_layout(
         height=max(350, min(720, 42 * len(selected_regions) + 150)),
@@ -513,6 +529,7 @@ def main() -> None:
         if start_year == end_year
         else f"{start_year}–{end_year}"
     )
+    render_journey_banner(2)
     st.title("Comparaison Multi-Régions & Saisonnalité")
     st.info(
         "Objectif : Comparer les dynamiques saisonnières et la structure de "
@@ -566,6 +583,11 @@ def main() -> None:
     st.subheader("5. Enseignements clés de cette comparaison")
     _render_insights(seasonality)
     render_source_note()
+    render_page_transition(
+        "pages/Recommandations.py",
+        "3. Simulation & Pistes",
+        "Testez l'effet d'une action ciblée sur les mois creux.",
+    )
 
 
 if __name__ == "__main__":

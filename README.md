@@ -63,6 +63,7 @@ swiss-tourism-insights/
 ├── pages/
 │   ├── A_propos.py
 │   ├── Analyse.py
+│   ├── Diagnostic.py
 │   └── Recommandations.py
 │
 ├── src/
@@ -139,22 +140,14 @@ Streamlit, généralement `http://localhost:8501`.
 
 ## Navigation dans l'application
 
-L'application principale propose quatre chapitres :
+La navigation explicite de Streamlit guide l'utilisateur à travers quatre pages :
 
-1. **Vue d'ensemble** : indicateurs globaux, repérage spatial et évolution des
-   nuitées ;
-2. **Profils de clientèle** : parts de nuitées domestiques et internationales,
-   ainsi que durée moyenne des séjours ;
-3. **Typologie et saisonnalité** : heatmap des parts mensuelles et comparaison
-   entre régions ;
-4. **Outil de simulation** : scénario d'augmentation des nuitées pendant les
-   quatre mois les moins fréquentés.
-
-Les pages complémentaires sont accessibles depuis le menu Streamlit :
-
-- **Analyse** : classement et indicateurs régionaux ;
-- **Recommandations** : simulation hors-saison et pistes d'action stratégiques ;
-- **À propos** : contexte, auteurs, méthode et limites du projet.
+1. **Diagnostic régional** : carte interactive, indicateurs, clientèle et
+   saisonnalité d'une région ;
+2. **Comparaison multi-régions** : profils saisonniers et structure de clientèle ;
+3. **Simulation & Pistes** : scénario hors-saison et inspirations régionales ;
+4. **Méthodologie & Sources** : préparation, limites, transparence sur l'IA et
+   guide de reproduction.
 
 ## Technologies utilisées
 

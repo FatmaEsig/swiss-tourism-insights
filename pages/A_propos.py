@@ -9,6 +9,55 @@ st.info(
     "outils d'intelligence artificielle et les étapes nécessaires pour reproduire "
     "l'application localement."
 )
+st.subheader("Objectifs du projet et questions métier")
+st.table(
+    [
+        {
+            "Objectif": "1. Diagnostiquer une région",
+            "Page et visualisations": (
+                "Diagnostic régional — carte, indicateurs, clientèle et profil "
+                "saisonnier"
+            ),
+            "Question métier": (
+                "Quelle est la fréquentation de cette région, qui sont ses visiteurs "
+                "et quand viennent-ils ?"
+            ),
+        },
+        {
+            "Objectif": "2. Comparer plusieurs régions",
+            "Page et visualisations": (
+                "Comparaison multi-régions — courbes mensuelles, heatmap et barres "
+                "de clientèle"
+            ),
+            "Question métier": (
+                "Quelles régions ont des profils saisonniers ou des clientèles "
+                "comparables ?"
+            ),
+        },
+        {
+            "Objectif": "3. Simuler une action hors-saison",
+            "Page et visualisations": (
+                "Simulation & Pistes — mois creux, scénario de hausse et barres "
+                "historique/simulation"
+            ),
+            "Question métier": (
+                "Quel gain théorique représenterait une hausse ciblée pendant les "
+                "mois les moins fréquentés ?"
+            ),
+        },
+        {
+            "Objectif": "4. S'inspirer et documenter",
+            "Page et visualisations": (
+                "Simulation & Pistes — atouts d'autres régions ; Méthodologie & "
+                "Sources — documentation"
+            ),
+            "Question métier": (
+                "Quelles pratiques peuvent inspirer une action locale, et quelles "
+                "sont les limites des données et du scénario ?"
+            ),
+        },
+    ]
+)
 
 sources_tab, scope_tab, ai_tab, guide_tab = st.tabs(
     [

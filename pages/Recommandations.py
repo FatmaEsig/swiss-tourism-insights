@@ -10,7 +10,11 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src.dashboard_utils import render_source_note
+from src.dashboard_utils import (
+    render_journey_banner,
+    render_page_transition,
+    render_source_note,
+)
 
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "processed" / "master_data.csv"
@@ -326,6 +330,7 @@ def main() -> None:
         if start_year == end_year
         else f"{start_year}–{end_year}"
     )
+    render_journey_banner(3)
     st.title("Simulateur Hors-Saison & Recommandations Stratégiques")
     st.info(
         "Objectif : Simuler l'impact d'une hausse de fréquentation pendant les "
@@ -457,6 +462,13 @@ def main() -> None:
         categories=MONTH_NAMES,
         ordered=True,
     )
+    st.markdown(
+        f"**Historique et simulation mensuelle — {selected_region} ({period})**"
+    )
+    st.caption(
+        "Objectif visé : estimer le gain potentiel d'une hausse des nuitées "
+        "pendant les mois les moins fréquentés, sans modifier les autres mois."
+    )
     figure = px.bar(
         chart_data,
         x="Mois_Nom",
@@ -477,7 +489,6 @@ def main() -> None:
             "Nuitees": "Nuitées moyennes par mois",
             "Scenario": "Scénario",
         },
-        title=f"Historique et simulation mensuelle — {selected_region}",
     )
     figure.update_layout(
         height=440,
@@ -563,6 +574,11 @@ def main() -> None:
         "sa mise en œuvre ; une hausse simulée ne garantit pas une hausse réelle."
     )
     render_source_note()
+    render_page_transition(
+        "pages/A_propos.py",
+        "4. Méthodologie & Sources",
+        "Consultez les sources, les limites et les choix méthodologiques.",
+    )
 
 
 if __name__ == "__main__":

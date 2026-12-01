@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import unicodedata
 
 import pandas as pd
 
@@ -51,6 +52,78 @@ OFFER_COLUMNS = [
     "Taux_occupation_chambres_pct",
     "Taux_occupation_lits_pct",
 ]
+
+TOURISM_PROFILES = {
+    "grisons": (
+        "Alpin",
+        "Destinations alpines emblématiques (Davos, St. Moritz), offre quatre saisons "
+        "(sports d'hiver, randonnée, thermalisme/santé) et événements internationaux.",
+    ),
+    "valais": (
+        "Alpin",
+        "Vastes domaines skiables, bien-être et thermalisme, œnotourisme, clientèle "
+        "familiale et expérience alpine.",
+    ),
+    "region zurichoise": (
+        "Urbain & Affaires",
+        "Tourisme d'affaires et congrès, culture urbaine, grands événements "
+        "(Street Parade, festivals) et accessibilité internationale.",
+    ),
+    "geneve": (
+        "Urbain & Affaires",
+        "Tourisme d'affaires et diplomatique, salons internationaux, culture urbaine "
+        "et proximité du lac.",
+    ),
+    "region baloise": (
+        "Urbain & Affaires",
+        "Musées et architecture, affaires et congrès (foires/salons), tourisme "
+        "transfrontalier.",
+    ),
+    "region berne": (
+        "Lacustre & Culturel",
+        "Haute montagne (Jungfrau, Oberland), patrimoine culturel et UNESCO, offres "
+        "lacustres et événements sportifs et culturels majeurs.",
+    ),
+    "lucerne lac des quatre cantons": (
+        "Lacustre & Culturel",
+        "Excursionnisme et circuits panoramiques, lac et montagne accessibles, offre "
+        "culturelle et hôtelière structurée.",
+    ),
+    "vaud": (
+        "Lacustre & Culturel",
+        "Alliance du lac Léman, des vignobles de Lavaux et des stations alpines, "
+        "tourisme d'affaires et événements culturels et sportifs.",
+    ),
+    "tessin": (
+        "Lacustre & Culturel",
+        "Climat et atmosphère méditerranéens, lacs, randonnée et événements culturels "
+        "et festivals.",
+    ),
+    "suisse orientale": (
+        "Nature & Découverte",
+        "Lac de Constance, sentiers et nature, traditions locales et tourisme de proximité.",
+    ),
+    "jura trois lacs": (
+        "Nature & Découverte",
+        "Nature préservée, vélo et randonnée, lacs de Neuchâtel, Bienne et Morat, "
+        "tourisme doux à l'écart des foules.",
+    ),
+    "fribourg": (
+        "Nature & Découverte",
+        "Patrimoine médiéval, terroir et gastronomie, Préalpes, tourisme familial "
+        "et culturel.",
+    ),
+    "region argovie et soleure": (
+        "Nature & Découverte",
+        "Thermalisme et bien-être, patrimoine historique, nature et rivières, "
+        "clientèle de court séjour et de proximité.",
+    ),
+    "suisse": (
+        "National (Référence)",
+        "Référence nationale pour situer et comparer les profils et la fréquentation "
+        "des régions touristiques.",
+    ),
+}
 
 
 def _clean_column_name(value: object) -> str:
@@ -168,6 +241,27 @@ def _add_coordinates(data: pd.DataFrame) -> pd.DataFrame:
     return data
 
 
+def _normalize_region_name(value: object) -> str:
+    """Normalise les accents et les caractères de remplacement des libellés OFS."""
+    text = unicodedata.normalize("NFKD", str(value).casefold().replace("\ufffd", "e"))
+    text = "".join(character for character in text if not unicodedata.combining(character))
+    return re.sub(r"[^\w]+", " ", text, flags=re.UNICODE).strip()
+
+
+def _add_tourism_profile(data: pd.DataFrame) -> pd.DataFrame:
+    """Ajoute la typologie et les principaux moteurs d'attractivité par région."""
+    aliases = {"region beloise": "region baloise"}
+    region_keys = data["Region_Nom"].map(_normalize_region_name).replace(aliases)
+    unknown_regions = sorted(set(region_keys) - TOURISM_PROFILES.keys())
+    if unknown_regions:
+        raise ValueError(f"Profil touristique manquant pour les régions : {unknown_regions}")
+
+    profiles = region_keys.map(TOURISM_PROFILES)
+    data["Typologie"] = profiles.map(lambda profile: profile[0])
+    data["Atouts_Cles"] = profiles.map(lambda profile: profile[1])
+    return data
+
+
 def prepare_master_data() -> pd.DataFrame:
     """Prépare, fusionne et exporte les données OFS."""
     offer = _read_offer(OFFER_FILE)
@@ -180,6 +274,7 @@ def prepare_master_data() -> pd.DataFrame:
         validate="one_to_one",
     )
     master = _add_coordinates(master)
+    master = _add_tourism_profile(master)
 
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     master.to_csv(OUTPUT_FILE, index=False, encoding="utf-8-sig")

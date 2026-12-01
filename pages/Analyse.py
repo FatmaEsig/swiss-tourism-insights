@@ -296,9 +296,12 @@ def _render_heatmap(
     )
     st.plotly_chart(chart, width="stretch")
     st.caption(
-        "Chaque case indique la part des nuitées de la région observée pendant "
-        "le mois correspondant. Les couleurs plus claires signalent les mois "
-        "concentrant davantage de nuitées."
+        "Chaque case indique la part (%) des nuitées de la région observée durant "
+        "ce mois sur la période sélectionnée. Les parts des 12 mois totalisent "
+        "100 % pour une région ; une répartition parfaitement égale correspondrait "
+        "à environ 8,3 % par mois. Par exemple, 15,1 % en février signifie que "
+        "15,1 % des nuitées de cette région ont été enregistrées en février. "
+        "Les couleurs plus claires indiquent une part plus élevée."
     )
 
 

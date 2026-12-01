@@ -8,8 +8,8 @@ saison.
 ## Auteurs
 
 - **Fatma AYDIN**
-- **Nolan ZOSSO**
 - **Tugba AYDIN**
+- **Nolan ZOSSO**
 
 Projet réalisé en **2026-2027**.
 
@@ -63,7 +63,7 @@ swiss-tourism-insights/
 ├── pages/
 │   ├── A_propos.py
 │   ├── Analyse.py
-│   └── Recommendations.py
+│   └── Recommandations.py
 │
 ├── src/
 │   ├── analysis.py
@@ -153,7 +153,7 @@ L'application principale propose quatre chapitres :
 Les pages complémentaires sont accessibles depuis le menu Streamlit :
 
 - **Analyse** : classement et indicateurs régionaux ;
-- **Recommandations** : périodes prioritaires et pistes d'action ;
+- **Recommandations** : simulation hors-saison et pistes d'action stratégiques ;
 - **À propos** : contexte, auteurs, méthode et limites du projet.
 
 ## Technologies utilisées

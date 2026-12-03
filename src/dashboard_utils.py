@@ -255,7 +255,7 @@ def render_accessibility_control() -> None:
 
     _, control_column = st.columns([5, 1])
     with control_column:
-        with st.popover("♿ Accessibilité"):
+        with st.popover(":material/accessibility: Accessibilité"):
             st.selectbox(
                 "Taille du texte",
                 options=tuple(A11Y_FONT_SCALES),

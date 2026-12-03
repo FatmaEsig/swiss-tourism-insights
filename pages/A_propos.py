@@ -2,7 +2,10 @@
 
 import streamlit as st
 
+from src.dashboard_utils import render_accessibility_control
 
+
+render_accessibility_control()
 st.title("Méthodologie, Sources & Transparence (IA)")
 st.info(
     "Cette page documente les données, les choix méthodologiques, l'usage des "

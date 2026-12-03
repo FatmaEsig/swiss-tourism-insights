@@ -11,9 +11,14 @@ import plotly.express as px
 import streamlit as st
 
 from src.dashboard_utils import (
+    render_accessibility_control,
     render_journey_banner,
     render_page_transition,
     render_source_note,
+    style_plotly_figure,
+    sync_selected_region,
+    sync_shared_year_range,
+    update_shared_year_range,
 )
 
 
@@ -233,7 +238,7 @@ def _render_seasonality_line(
     chart.update_traces(
         hovertemplate="%{x}<br>Part des nuitées : %{y:.1f} %<extra>%{fullData.name}</extra>"
     )
-    st.plotly_chart(chart, width="stretch")
+    st.plotly_chart(style_plotly_figure(chart), width="stretch")
     st.caption(
         "**Astuce :** cliquez sur une région dans la légende pour la masquer ou "
         "l'afficher, ou double-cliquez pour l'isoler. "
@@ -306,7 +311,7 @@ def _render_heatmap(
             "Part des nuitées : %{z:.1f} %<extra></extra>"
         )
     )
-    st.plotly_chart(chart, width="stretch")
+    st.plotly_chart(style_plotly_figure(chart), width="stretch")
     st.caption(
         "Chaque case indique la part (%) des nuitées de la région observée durant "
         "ce mois sur la période sélectionnée. Les parts des 12 mois totalisent "
@@ -411,7 +416,7 @@ def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> Non
             "Part : %{x:.1f} %<br>Nuitées : %{customdata[0]:,.0f}<extra></extra>"
         )
     )
-    st.plotly_chart(chart, width="stretch")
+    st.plotly_chart(style_plotly_figure(chart), width="stretch")
     st.caption(
         "Chaque barre totalise 100 %. « Suisse » désigne les nuitées de résidents "
         "suisses ; « Étranger » correspond aux nuitées totales moins les nuitées suisses."
@@ -472,6 +477,7 @@ def _render_insights(seasonality: pd.DataFrame) -> None:
 
 def main() -> None:
     """Affiche les filtres, comparaisons saisonnières et enseignements."""
+    render_accessibility_control()
     try:
         data = load_data()
     except (FileNotFoundError, ValueError) as error:
@@ -494,7 +500,17 @@ def main() -> None:
         zip(region_options["Region_Key"], region_options["Region_Affichee"])
     )
     label_to_key = {label: key for key, label in key_to_label.items()}
+    key_to_region_name = (
+        data[["Region_Key", "Region_Nom"]]
+        .drop_duplicates("Region_Key")
+        .set_index("Region_Key")["Region_Nom"]
+        .to_dict()
+    )
+    available_region_names = list(key_to_region_name.values())
     available_regions = sorted(label_to_key)
+    shared_region = st.session_state.get("selected_region")
+    shared_region_key = _region_key(shared_region) if shared_region else ""
+    shared_region_label = key_to_label.get(shared_region_key)
     default_regions = [
         key_to_label[key] for key in DEFAULT_REGION_KEYS if key in key_to_label
     ]
@@ -505,6 +521,44 @@ def main() -> None:
             if region not in default_regions
         )
         default_regions = default_regions[:3]
+    if shared_region_label is not None:
+        default_regions = [
+            shared_region_label,
+            *(
+                region
+                for region in default_regions
+                if region != shared_region_label
+            ),
+        ][:3]
+
+    last_shared_region = st.session_state.get("_analyse_shared_region")
+    stored_regions = st.session_state.get("analyse_regions")
+    if (
+        not isinstance(stored_regions, list)
+        or last_shared_region != shared_region
+    ):
+        valid_stored_regions = [
+            region
+            for region in (stored_regions or default_regions)
+            if region in available_regions
+        ]
+        if shared_region_label is not None:
+            valid_stored_regions = [
+                shared_region_label,
+                *(
+                    region
+                    for region in valid_stored_regions
+                    if region != shared_region_label
+                ),
+            ][:3]
+        st.session_state["analyse_regions"] = (
+            valid_stored_regions[:3] or default_regions[:3]
+        )
+
+    shared_years = sync_shared_year_range(years)
+    if shared_years is None:
+        st.stop()
+    st.session_state["analyse_years"] = shared_years
 
     with st.sidebar:
         st.subheader("1. Filtres de comparaison")
@@ -512,16 +566,39 @@ def main() -> None:
             "Période d'analyse",
             min_value=years[0],
             max_value=years[-1],
-            value=(years[0], years[-1]),
             step=1,
             key="analyse_years",
+            on_change=update_shared_year_range,
+            args=("analyse_years", years),
         )
         selected_regions = st.multiselect(
             "Régions à comparer",
             options=available_regions,
-            default=default_regions,
             key="analyse_regions",
         )
+        if selected_regions:
+            current_primary = st.session_state.get("analyse_primary_region")
+            incoming_region = (
+                shared_region_label
+                if last_shared_region != shared_region
+                else None
+            )
+            if incoming_region in selected_regions:
+                current_primary = incoming_region
+            elif current_primary not in selected_regions:
+                current_primary = (
+                    shared_region_label
+                    if shared_region_label in selected_regions
+                    else selected_regions[0]
+                )
+            st.session_state["analyse_primary_region"] = current_primary
+            primary_region = st.selectbox(
+                "Région principale",
+                options=selected_regions,
+                key="analyse_primary_region",
+            )
+        else:
+            primary_region = None
 
     start_year, end_year = selected_years
     period = (
@@ -536,6 +613,13 @@ def main() -> None:
         "clientèle entre plusieurs régions afin d'identifier des modèles inspirants "
         "et des opportunités hors saison."
     )
+    if primary_region is not None:
+        primary_key = label_to_key[primary_region]
+        shared_region = sync_selected_region(
+            available_region_names,
+            candidate=key_to_region_name[primary_key],
+        )
+        st.session_state["_analyse_shared_region"] = shared_region
 
     filtered = data[
         data["Annee"].between(start_year, end_year)
@@ -585,8 +669,8 @@ def main() -> None:
     render_source_note()
     render_page_transition(
         "pages/Recommandations.py",
-        "3. Simulation & Pistes",
-        "Testez l'effet d'une action ciblée sur les mois creux.",
+        f"Simuler un scénario hors-saison pour {primary_region}",
+        "Poursuivez avec la région principale sélectionnée.",
     )
 
 

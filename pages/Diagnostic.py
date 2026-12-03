@@ -12,7 +12,15 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.activities import render_activities_section
-from src.dashboard_utils import render_journey_banner, render_page_transition
+from src.dashboard_utils import (
+    render_accessibility_control,
+    render_journey_banner,
+    render_page_transition,
+    style_plotly_figure,
+    sync_selected_region,
+    sync_shared_year_range,
+    update_shared_year_range,
+)
 
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "processed" / "master_data.csv"
@@ -240,12 +248,18 @@ def render_sidebar(data: pd.DataFrame) -> tuple[tuple[int, int], list[str]]:
             )
             st.stop()
 
+        year_range = sync_shared_year_range(years)
+        if year_range is None:
+            st.stop()
+        st.session_state["diagnostic_year_range"] = year_range
         year_range = st.slider(
             "Période",
             min_value=years[0],
             max_value=years[-1],
-            value=(years[0], years[-1]),
             step=1,
+            key="diagnostic_year_range",
+            on_change=update_shared_year_range,
+            args=("diagnostic_year_range", years),
         )
         typologies = sorted(
             typology
@@ -322,7 +336,7 @@ def _render_map(map_data: pd.DataFrame) -> tuple[object, bool]:
     if has_occupancy:
         figure.update_layout(coloraxis_colorbar_title="Occupation (%)")
     selection = st.plotly_chart(
-        figure,
+        style_plotly_figure(figure),
         width="stretch",
         on_select="rerun",
         selection_mode="points",
@@ -404,7 +418,7 @@ def _render_provenance(region_data: pd.DataFrame, period: str) -> None:
         yaxis={"categoryorder": "array", "categoryarray": labels[::-1]},
         margin={"t": 70, "b": 30},
     )
-    st.plotly_chart(figure, width="stretch")
+    st.plotly_chart(style_plotly_figure(figure), width="stretch")
     st.caption(
         "**Ce que montre ce graphique :** les volumes et la part de chaque "
         "clientèle dans les nuitées de la région sur la période choisie."
@@ -483,7 +497,7 @@ def _render_seasonality(
         legend_title_text="",
         margin={"t": 70, "b": 30},
     )
-    st.plotly_chart(figure, width="stretch")
+    st.plotly_chart(style_plotly_figure(figure), width="stretch")
     st.caption(
         "**Ce que montre ce graphique :** la barre est la moyenne des nuitées "
         "mensuelles de la région sélectionnée sur la période ; la ligne pointillée "
@@ -501,6 +515,7 @@ def _render_seasonality(
 
 def main() -> None:
     """Construit la page d'accueil orientée exploration et diagnostic régional."""
+    render_accessibility_control()
     try:
         data = load_data()
     except (FileNotFoundError, ValueError) as error:
@@ -621,11 +636,21 @@ def main() -> None:
         return
 
     default_region = available_regions[0]
-    if st.session_state.get("active_region") not in available_regions:
-        st.session_state["active_region"] = default_region
-    if "region_selector" not in st.session_state:
+    selected_shared_region = sync_selected_region(
+        available_regions,
+        fallback=st.session_state.get("active_region", default_region),
+    )
+    if selected_shared_region is None:
+        st.info("Aucune région disponible pour l'exploration détaillée.")
+        return
+    st.session_state["active_region"] = selected_shared_region
+    if (
+        "region_selector" not in st.session_state
+        or st.session_state.get("_diagnostic_shared_region")
+        != selected_shared_region
+    ):
         st.session_state["region_selector"] = region_to_display[
-            st.session_state["active_region"]
+            selected_shared_region
         ]
 
     previous_selector = st.session_state.get("_last_region_selector")
@@ -636,7 +661,12 @@ def main() -> None:
         and selector_value in display_to_region
     )
     if selector_changed:
-        st.session_state["active_region"] = display_to_region[selector_value]
+        selected_region = sync_selected_region(
+            available_regions,
+            candidate=display_to_region[selector_value],
+            fallback=default_region,
+        )
+        st.session_state["active_region"] = selected_region
 
     clicked_region, map_rendered = _render_map(map_data)
     previous_map_selection = st.session_state.get("_last_map_selection")
@@ -648,6 +678,7 @@ def main() -> None:
     ):
         st.session_state["active_region"] = clicked_region
         st.session_state["region_selector"] = region_to_display[clicked_region]
+        sync_selected_region(available_regions, candidate=clicked_region)
     if clicked_region is not None:
         st.session_state["_last_map_selection"] = clicked_region
 
@@ -665,8 +696,16 @@ def main() -> None:
         options=list(display_to_region),
         key="region_selector",
     )
-    selected_region = display_to_region[active_region]
+    selected_region = sync_selected_region(
+        available_regions,
+        candidate=display_to_region[active_region],
+        fallback=default_region,
+    )
+    if selected_region is None:
+        st.info("Aucune région disponible pour l'exploration détaillée.")
+        return
     st.session_state["active_region"] = selected_region
+    st.session_state["_diagnostic_shared_region"] = selected_region
     st.session_state["_last_region_selector"] = active_region
 
     st.divider()

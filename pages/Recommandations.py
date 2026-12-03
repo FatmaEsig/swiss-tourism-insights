@@ -11,9 +11,14 @@ import plotly.express as px
 import streamlit as st
 
 from src.dashboard_utils import (
+    render_accessibility_control,
     render_journey_banner,
     render_page_transition,
     render_source_note,
+    style_plotly_figure,
+    sync_selected_region,
+    sync_shared_year_range,
+    update_shared_year_range,
 )
 
 
@@ -272,6 +277,7 @@ def _recommendation_text(
 
 def main() -> None:
     """Affiche le scénario hors-saison et les recommandations régionales."""
+    render_accessibility_control()
     try:
         data = load_data()
     except (FileNotFoundError, ValueError) as error:
@@ -303,6 +309,38 @@ def main() -> None:
         ),
         available_regions[0] if available_regions else None,
     )
+    key_to_region_name = (
+        data[["Region_Key", "Region_Nom"]]
+        .drop_duplicates("Region_Key")
+        .set_index("Region_Key")["Region_Nom"]
+        .to_dict()
+    )
+    available_region_names = list(key_to_region_name.values())
+    fallback_region = (
+        key_to_region_name.get(_region_key(default_region))
+        if default_region is not None
+        else None
+    )
+    shared_region = sync_selected_region(
+        available_region_names,
+        fallback=fallback_region,
+    )
+    shared_region_label = (
+        key_to_label.get(_region_key(shared_region))
+        if shared_region is not None
+        else None
+    )
+    shared_years = sync_shared_year_range(years)
+    if shared_years is None:
+        st.stop()
+    st.session_state["recommendations_years"] = shared_years
+    if available_regions and (
+        st.session_state.get("recommendations_region") not in available_regions
+        or st.session_state.get("_recommendations_shared_region") != shared_region
+    ):
+        st.session_state["recommendations_region"] = (
+            shared_region_label or default_region
+        )
 
     with st.sidebar:
         st.subheader("Filtres du simulateur")
@@ -310,16 +348,27 @@ def main() -> None:
             "Période d'analyse",
             min_value=years[0],
             max_value=years[-1],
-            value=(years[0], years[-1]),
             step=1,
             key="recommendations_years",
+            on_change=update_shared_year_range,
+            args=("recommendations_years", years),
         )
         if available_regions:
             selected_region = st.selectbox(
                 "Région cible",
                 options=available_regions,
-                index=available_regions.index(default_region),
                 key="recommendations_region",
+            )
+            selected_region_name = key_to_region_name[
+                label_to_key[selected_region]
+            ]
+            selected_region_name = sync_selected_region(
+                available_region_names,
+                candidate=selected_region_name,
+                fallback=fallback_region,
+            )
+            st.session_state["_recommendations_shared_region"] = (
+                selected_region_name
             )
         else:
             selected_region = None
@@ -497,7 +546,7 @@ def main() -> None:
         yaxis={"tickformat": ",.0f", "title": "Nuitées moyennes par mois"},
         legend_title_text="",
     )
-    st.plotly_chart(figure, width="stretch")
+    st.plotly_chart(style_plotly_figure(figure), width="stretch")
     st.caption(
         "Les barres grises représentent la moyenne historique des nuitées par mois. "
         "Les barres orange appliquent la hausse choisie aux seuls mois creux ; "

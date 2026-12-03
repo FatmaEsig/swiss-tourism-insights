@@ -11,6 +11,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from src.activities import render_activities_section
 from src.dashboard_utils import render_journey_banner, render_page_transition
 
 
@@ -265,9 +266,7 @@ def render_sidebar(data: pd.DataFrame) -> tuple[tuple[int, int], list[str]]:
     return year_range, selected_typologies
 
 
-def _render_map(
-    map_data: pd.DataFrame,
-) -> tuple[object, bool]:
+def _render_map(map_data: pd.DataFrame) -> tuple[object, bool]:
     """Dessine la carte et renvoie la région éventuellement sélectionnée."""
     if map_data.empty:
         st.info("Aucune région ne peut être positionnée sur la carte.")
@@ -639,9 +638,7 @@ def main() -> None:
     if selector_changed:
         st.session_state["active_region"] = display_to_region[selector_value]
 
-    clicked_region, map_rendered = _render_map(
-        map_data,
-    )
+    clicked_region, map_rendered = _render_map(map_data)
     previous_map_selection = st.session_state.get("_last_map_selection")
     if (
         map_rendered
@@ -693,6 +690,7 @@ def main() -> None:
         f"**Typologie :** {typology}  \n"
         f"**Atouts clés :** {strengths}"
     )
+    render_activities_section(selected_region, _region_label(selected_region))
 
     region_nights = region_data["Nuitees"].sum(min_count=1)
     region_arrivals = region_data["Arrivees"].sum(min_count=1)

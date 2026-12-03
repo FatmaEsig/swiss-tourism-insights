@@ -12,6 +12,12 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.activities import render_activities_section
+from src.business_reporting import (
+    build_regional_business_report,
+    render_capacity_demand,
+    render_clientele_seasonality,
+    render_executive_summary,
+)
 from src.dashboard_utils import (
     render_accessibility_control,
     render_journey_banner,
@@ -730,6 +736,7 @@ def main() -> None:
         f"**Atouts clés :** {strengths}"
     )
     render_activities_section(selected_region, _region_label(selected_region))
+    business_report = build_regional_business_report(region_data, selected_region)
 
     region_nights = region_data["Nuitees"].sum(min_count=1)
     region_arrivals = region_data["Arrivees"].sum(min_count=1)
@@ -764,20 +771,22 @@ def main() -> None:
         f"{region_stay:.1f} nuits" if pd.notna(region_stay) else "—",
         help="Nuitées de la région ÷ arrivées de la région.",
     )
+    render_capacity_demand(business_report)
 
+    monthly_data = period_rows[
+        period_rows["Mois_No"].between(1, 12)
+        & period_rows["Nuitees"].notna()
+    ].copy()
     left_column, right_column = st.columns(2)
     with left_column:
         _render_provenance(region_data, period)
     with right_column:
-        monthly_data = period_rows[
-            period_rows["Mois_No"].between(1, 12)
-            & period_rows["Nuitees"].notna()
-        ].copy()
         strongest_month, weakest_month = _render_seasonality(
             monthly_data,
             selected_region,
             period,
         )
+    render_clientele_seasonality(business_report)
 
     if pd.notna(foreign_share):
         if foreign_share > 50:
@@ -819,6 +828,11 @@ def main() -> None:
     st.info(
         f"**💡 Analyse & Piste d'action**  \n{audience_reading}. "
         f"{seasonality_reading} **Piste :** {action}"
+    )
+    render_executive_summary(
+        business_report,
+        _region_label(selected_region),
+        period,
     )
     render_page_transition(
         "pages/Analyse.py",

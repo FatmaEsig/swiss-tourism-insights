@@ -17,9 +17,18 @@ MONTH_NAMES = [
 ]
 JOURNEY_STEPS = (
     "Diagnostic régional",
-    "Comparaison multi-régions",
-    "Simulation & Pistes",
+    "Comparaison des régions",
+    "Sources et méthode",
 )
+
+# Une couleur garde le même sens sur toutes les pages (daltonisme : Okabe-Ito).
+COLOR_SWISS = "#0072B2"
+COLOR_FOREIGN = "#D55E00"
+COLOR_REGION = "#8A63D2"
+
+# Espace libre en haut des graphiques pour la barre d'outils Plotly, qui
+# apparaît au survol et ne doit pas recouvrir la légende.
+TOOLBAR_MARGIN = 45
 
 REQUIRED_COLUMNS = {
     "Annee", "Mois_No", "Mois_Nom", "Region_Nom", "Arrivees", "Nuitees",
@@ -176,13 +185,27 @@ def _accessibility_preferences() -> tuple[float, str, float]:
 def style_plotly_figure(figure: go.Figure) -> go.Figure:
     """Adapte la police Plotly aux préférences d'accessibilité."""
     scale, family, _ = _accessibility_preferences()
+    font = {
+        "size": round(14 * scale),
+        "family": family,
+        "color": "#D5D8DE" if st.context.theme.type == "dark" else "#40434F",
+    }
     figure.update_layout(
-        font={
-            "size": round(14 * scale),
-            "family": family,
-        }
+        font=font,
+        legend_font=font,
+        legend_title_font=font,
+        coloraxis_colorbar_tickfont=font,
+        coloraxis_colorbar_title_font=font,
+        separators=". ",
     )
+    figure.update_xaxes(tickfont=font, title_font=font)
+    figure.update_yaxes(tickfont=font, title_font=font)
     return figure
+
+
+def render_chart_title(title: str, explanation: str) -> None:
+    """Affiche un titre court ; l'explication apparaît au survol du « ? »."""
+    st.markdown(f"**{title}**", help=explanation)
 
 
 def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
@@ -211,6 +234,8 @@ def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
     }}
     [data-testid="stAppViewContainer"] [data-testid="stCaptionContainer"] {{
         font-family: {family} !important;
+        color: inherit !important;
+        opacity: 0.85 !important;
         font-size: {caption_size}px !important;
         line-height: {line_height} !important;
     }}
@@ -237,8 +262,23 @@ def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
     [data-testid="stAppViewContainer"] [data-testid="stTable"] th,
     [data-testid="stAppViewContainer"] [data-testid="stTable"] td {{
         font-family: {family} !important;
+        color: inherit !important;
         font-size: {body_size}px !important;
         line-height: {line_height} !important;
+    }}
+    [data-testid="stTable"] thead th,
+    [data-testid="stTable"] thead th * {{
+        font-weight: 700 !important;
+    }}
+    [data-testid="stTable"] thead th {{
+        background-color: rgba(128, 136, 144, 0.18) !important;
+    }}
+    .st-key-inspiration tbody tr:first-child > * {{
+        background-color: {COLOR_REGION}2E !important;
+    }}
+    .st-key-inspiration tbody tr:first-child th *,
+    .st-key-inspiration tbody td:nth-of-type(1) * {{
+        font-weight: 700 !important;
     }}
     </style>
     """
@@ -253,7 +293,7 @@ def render_accessibility_control() -> None:
         "Sans-serif (moderne)",
     )
 
-    _, control_column = st.columns([5, 1])
+    _, control_column = st.columns([3, 1])
     with control_column:
         with st.popover(":material/accessibility: Accessibilité"):
             st.selectbox(
@@ -284,8 +324,7 @@ def render_source_note() -> None:
 
             **Définitions :** une *nuitée* est une nuit passée dans un hébergement ;
             une *arrivée* est le début d'un séjour ; la durée moyenne est
-            `nuitées ÷ arrivées`. La simulation est un scénario indicatif, pas une
-            prévision économétrique.
+            `nuitées ÷ arrivées`.
             """
         )
 
@@ -301,15 +340,14 @@ def render_journey_banner(active_step: int) -> None:
             zip(columns, JOURNEY_STEPS),
             start=1,
         ):
-            label = f"Étape {step_number}/3\n{title}"
+            label = f"{step_number}. {title}"
             if step_number == active_step:
                 column.info(f"**{label}**")
             else:
                 column.caption(label)
 
 
-def render_page_transition(target_page: str, label: str, description: str) -> None:
+def render_page_transition(target_page: str, label: str) -> None:
     """Ajoute un lien direct vers l'étape suivante du parcours."""
     with st.container(border=True):
-        st.markdown(f"**Étape suivante :** {description}")
-        st.page_link(target_page, label=label)
+        st.page_link(target_page, label=label, icon=":material/arrow_forward:")

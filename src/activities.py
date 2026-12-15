@@ -234,9 +234,9 @@ def render_activities_section(region_name: str, region_label: str) -> None:
     st.session_state.setdefault("activities_section_open", False)
     is_open = st.session_state["activities_section_open"]
     button_label = (
-        f"Masquer les activités & événements — {region_label}"
+        f"Masquer les activités & événements ({region_label})"
         if is_open
-        else f"Voir les activités & événements — {region_label}"
+        else f"Voir les activités & événements ({region_label})"
     )
     st.button(
         button_label,
@@ -262,9 +262,7 @@ def render_activities_section(region_name: str, region_label: str) -> None:
 
     activities = get_region_activities(region_name, season, category)
     st.caption(
-        "Sélection d'attractions et d'événements emblématiques de la région pour "
-        "contextualiser l'offre touristique selon les saisons "
-        "(source : offices du tourisme régionaux / Suisse Tourisme)."
+        "Source : offices du tourisme régionaux et Suisse Tourisme."
     )
     if activities.empty:
         st.info("Aucune activité ne correspond à ces filtres pour cette région.")

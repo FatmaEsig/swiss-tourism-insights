@@ -10,7 +10,14 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.dashboard_utils import MONTH_NAMES, format_number, style_plotly_figure
+from src.dashboard_utils import (
+    COLOR_FOREIGN,
+    COLOR_SWISS,
+    MONTH_NAMES,
+    TOOLBAR_MARGIN,
+    format_number,
+    style_plotly_figure,
+)
 
 
 CAPACITY_COLUMNS = (
@@ -19,8 +26,8 @@ CAPACITY_COLUMNS = (
     ("Etablissements", "Établissements"),
 )
 CLIENTELE_COLUMNS = (
-    ("Suisse_Nuitees", "Résidents suisses", "#0072B2"),
-    ("Etranger_Nuitees", "Visiteurs étrangers", "#D55E00"),
+    ("Suisse_Nuitees", "Résidents suisses", COLOR_SWISS),
+    ("Etranger_Nuitees", "Visiteurs étrangers", COLOR_FOREIGN),
 )
 
 
@@ -206,20 +213,15 @@ def build_regional_business_report(
 
 def _format_measure(value: float | None, suffix: str = "") -> str:
     """Formate un indicateur absent sans afficher de zéro artificiel."""
-    return f"{format_number(value)}{suffix}" if value is not None else "—"
+    return f"{format_number(value)}{suffix}" if value is not None else "n. d."
 
 
 def render_capacity_demand(report: RegionalBusinessReport) -> None:
-    """Présente l'offre, la demande et le poids des mois creux à la demande."""
-    with st.expander("Capacité vs fréquentation — Offre et demande", expanded=False):
-        st.caption(
-            "**Objectif visé :** mettre en regard les capacités mensuelles "
-            "disponibles et la fréquentation observée, puis repérer le poids "
-            "des périodes creuses."
-        )
+    """Présente la capacité, l'occupation et le poids des mois creux à la demande."""
+    with st.expander("Capacité et occupation", expanded=False):
         capacity_column, demand_column = st.columns(2)
         with capacity_column:
-            st.markdown("**Offre — capacité mensuelle moyenne**")
+            st.markdown("**Capacité (moyenne mensuelle)**")
             if report.capacities:
                 capacity_metrics = st.columns(len(report.capacities))
                 for column, (label, value) in zip(
@@ -231,7 +233,7 @@ def render_capacity_demand(report: RegionalBusinessReport) -> None:
                 st.info(f"Capacité non disponible pour : {unavailable}.")
 
         with demand_column:
-            st.markdown("**Demande — période sélectionnée**")
+            st.markdown("**Occupation**")
             demand_metrics = st.columns(2)
             demand_metrics[0].metric("Nuitées", _format_measure(report.nights))
             demand_metrics[1].metric("Arrivées", _format_measure(report.arrivals))
@@ -258,18 +260,13 @@ def render_capacity_demand(report: RegionalBusinessReport) -> None:
                 MONTH_NAMES[month - 1] for month in report.low_months
             )
             st.info(
-                f"Les quatre mois les moins fréquentés ({low_month_names}) "
-                f"concentrent **{report.low_months_share_pct:.1f} %** des nuitées "
-                "mensuelles moyennes de l'année. "
-                f"Mois le plus fort : **{MONTH_NAMES[report.strongest_month - 1]}**."
+                f"Les 4 mois les plus creux ({low_month_names.lower()}) "
+                f"représentent **{report.low_months_share_pct:.1f} %** des nuitées "
+                "d'une année moyenne."
             )
 
         st.caption(
-            "Méthode : capacités et taux d'occupation = moyennes des observations "
-            "mensuelles disponibles ; nuitées et arrivées = sommes des lignes "
-            "mensuelles ; durée de séjour = nuitées ÷ arrivées. Les données OFS "
-            "décrivent l'offre et la fréquentation observées sans établir de "
-            "causalité directe."
+            "Occupation : part des chambres disponibles qui sont occupées."
         )
 
 
@@ -312,7 +309,7 @@ def _clientele_share_sentence(report: RegionalBusinessReport) -> str:
             declines.append((label, (baseline - month_value) / baseline * 100))
 
     share_text = (
-        f"En {MONTH_NAMES[weak_month - 1]}, les résidents suisses représentent "
+        f"En {MONTH_NAMES[weak_month - 1].lower()}, les résidents suisses représentent "
         f"{swiss_share:.1f} % et les visiteurs étrangers {foreign_share:.1f} % "
         "des nuitées."
     )
@@ -324,15 +321,15 @@ def _clientele_share_sentence(report: RegionalBusinessReport) -> str:
         return share_text + " Aucune des deux séries n'est sous sa moyenne mensuelle."
     return (
         share_text
-        + f" Le mois faible est davantage marqué par les {label.lower()} "
-        f"({decline:.1f} % sous leur moyenne mensuelle sur la période)."
+        + f" Ce sont les {label.lower()} qui baissent le plus "
+        f"({decline:.1f} % sous leur moyenne)."
     )
 
 
 def render_clientele_seasonality(report: RegionalBusinessReport) -> None:
     """Affiche les profils mensuels des clientèles avec une lecture factuelle."""
     with st.expander(
-        "Saisonnalité de la clientèle suisse et étrangère",
+        "Clientèle suisse et étrangère par mois",
         expanded=False,
     ):
         profile = report.monthly_profile
@@ -397,15 +394,9 @@ def render_clientele_seasonality(report: RegionalBusinessReport) -> None:
                 "tickformat": ",.0f" if mode == "Volume" else ".1f",
             },
             legend_title_text="",
-            margin={"t": 30, "b": 30},
+            margin={"t": TOOLBAR_MARGIN, "b": 30},
         )
         st.plotly_chart(style_plotly_figure(figure), width="stretch")
-        st.info(_clientele_share_sentence(report))
-        st.caption(
-            "Les volumes représentent la moyenne des nuitées de chaque mois "
-            "calendaire sur la période choisie. En mode Part, chaque point indique "
-            "la répartition des nuitées du mois entre les deux clientèles."
-        )
 
 
 def _summary_bullet_one(report: RegionalBusinessReport) -> str:
@@ -429,78 +420,36 @@ def _summary_bullet_one(report: RegionalBusinessReport) -> str:
         details.append(f"capacité mensuelle moyenne : {capacities}")
     else:
         details.append("capacité non disponible")
-    return "Fréquentation & capacité : " + " ; ".join(details) + "."
+    return "**Occupation et capacité :** " + " ; ".join(details) + "."
 
 
 def _summary_bullet_two(report: RegionalBusinessReport) -> str:
     """Construit le constat sur les mois forts, faibles et creux."""
     if report.strongest_month is None or report.weakest_month is None:
         return (
-            "Saisonnalité & mois creux : les lignes mensuelles ne permettent pas "
+            "**Saisonnalité :** les lignes mensuelles ne permettent pas "
             "d'identifier les mois extrêmes."
         )
     text = (
-        f"Saisonnalité & mois creux : mois fort "
-        f"{MONTH_NAMES[report.strongest_month - 1]}, mois faible "
-        f"{MONTH_NAMES[report.weakest_month - 1]}"
+        f"**Saisonnalité :** le mois le plus fort est "
+        f"{MONTH_NAMES[report.strongest_month - 1].lower()}, le plus faible "
+        f"{MONTH_NAMES[report.weakest_month - 1].lower()}"
     )
     if report.low_months_share_pct is None:
         return text + " ; poids des quatre mois creux non calculable."
-    months = ", ".join(MONTH_NAMES[month - 1] for month in report.low_months)
+    months = ", ".join(
+        MONTH_NAMES[month - 1] for month in report.low_months
+    ).lower()
     return (
         text
-        + f" ; les quatre mois les plus faibles ({months}) représentent "
-        + f"{report.low_months_share_pct:.1f} % des nuitées mensuelles moyennes."
+        + f". Les 4 mois les plus creux ({months}) représentent "
+        + f"{report.low_months_share_pct:.1f} % des nuitées d'une année moyenne."
     )
 
 
 def _summary_bullet_three(report: RegionalBusinessReport) -> str:
-    """Construit la lecture clientèle et une piste d'inspiration prudente."""
-    audience = _clientele_share_sentence(report)
-    profile = report.monthly_profile
-    if report.weakest_month is None:
-        action = (
-            "Piste d'inspiration : étudier une offre hors saison ancrée dans les "
-            "atouts locaux, à valider avec les acteurs régionaux."
-        )
-    elif all(column in profile.columns for column, _, _ in CLIENTELE_COLUMNS):
-        declines: list[tuple[str, float]] = []
-        for column, label, _ in CLIENTELE_COLUMNS:
-            values = profile[column].dropna()
-            baseline = _optional_float(values.mean())
-            weak_value = _optional_float(
-                profile.loc[report.weakest_month, column]
-            )
-            if baseline is not None and baseline > 0 and weak_value is not None:
-                declines.append((label, (baseline - weak_value) / baseline * 100))
-        if len(declines) == 2:
-            audience_group, decline = max(declines, key=lambda item: item[1])
-            if decline > 0:
-                target = (
-                    "des offres accessibles aux résidents suisses"
-                    if audience_group == "Visiteurs étrangers"
-                    else "des séjours hors saison pour les visiteurs étrangers"
-                )
-                action = (
-                    f"Piste à tester : renforcer {target}, en s'appuyant sur les "
-                    "atouts locaux."
-                )
-            else:
-                action = (
-                    "Piste à tester : concevoir des offres hors saison pour les "
-                    "deux clientèles, en s'appuyant sur les atouts locaux."
-                )
-        else:
-            action = (
-                "Piste d'inspiration : étudier une offre hors saison ancrée dans "
-                "les atouts locaux, à valider avec les acteurs régionaux."
-            )
-    else:
-        action = (
-            "Piste d'inspiration : étudier une offre hors saison ancrée dans les "
-            "atouts locaux, à valider avec les acteurs régionaux."
-        )
-    return f"Clientèle & piste d'action : {audience} {action}"
+    """Construit le constat sur les clientèles, sans proposer de solution."""
+    return f"**Clientèle :** {_clientele_share_sentence(report)}"
 
 
 def render_executive_summary(
@@ -514,12 +463,12 @@ def render_executive_summary(
         _summary_bullet_two(report),
         _summary_bullet_three(report),
     )
-    summary_text = "\n".join(f"- {bullet}" for bullet in bullets)
+    summary_text = "\n".join(f"- {bullet}" for bullet in bullets).replace("**", "")
 
     with st.container(border=True):
-        st.subheader("Résumé exécutif de la sélection")
-        st.caption(f"{region_label} · période {period_label}")
-        for bullet in bullets:
+        st.subheader(f"À retenir : {region_label} ({period_label})")
+        # Le premier constat répète les indicateurs : il reste dans le texte complet.
+        for bullet in bullets[1:]:
             st.markdown(f"- {bullet}")
-        with st.expander("Consulter ou copier le résumé texte"):
+        with st.expander("Copier le résumé complet"):
             st.code(summary_text, language=None)

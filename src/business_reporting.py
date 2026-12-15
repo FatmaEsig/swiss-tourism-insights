@@ -15,6 +15,7 @@ from src.dashboard_utils import (
     COLOR_SWISS,
     MONTH_NAMES,
     TOOLBAR_MARGIN,
+    add_season_bands,
     format_number,
     style_plotly_figure,
 )
@@ -394,8 +395,9 @@ def render_clientele_seasonality(report: RegionalBusinessReport) -> None:
                 "tickformat": ",.0f" if mode == "Volume" else ".1f",
             },
             legend_title_text="",
-            margin={"t": TOOLBAR_MARGIN, "b": 30},
+            margin={"t": TOOLBAR_MARGIN + 15, "b": 30},
         )
+        add_season_bands(figure)
         st.plotly_chart(style_plotly_figure(figure), width="stretch")
 
 

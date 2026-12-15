@@ -15,6 +15,7 @@ from src.dashboard_utils import (
     COLOR_REGION,
     COLOR_SWISS,
     TOOLBAR_MARGIN,
+    add_season_bands,
     render_chart_title,
     render_accessibility_control,
     render_journey_banner,
@@ -255,8 +256,9 @@ def _render_seasonality_line(
             "categoryarray": MONTH_NAMES,
             "title": "",
         },
-        margin={"t": TOOLBAR_MARGIN},
+        margin={"t": TOOLBAR_MARGIN + 15},
     )
+    add_season_bands(chart)
     chart.update_traces(
         hovertemplate="%{x}<br>Part des nuitées : %{y:.1f} %<extra>%{fullData.name}</extra>"
     )

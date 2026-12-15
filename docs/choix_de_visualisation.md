@@ -12,6 +12,7 @@ Les chapitres cités sont ceux du cours Information Visualization.
 | Question de l'hôtelier | Graphique | Pourquoi |
 |---|---|---|
 | Où vont les visiteurs ? | Carte à points | La position montre la région, la taille les nuitées (quantité) et la couleur l'occupation (taux). Marques et canaux, ch. 4 |
+| Quel est le poids de ma région ? | Barres horizontales triées | 13 régions : trop pour un camembert (3 à 8 parts, ch. 2). Triées, elles se lisent comme un classement |
 | Qui sont-ils ? | Barres horizontales | Deux longueurs se comparent mieux que deux angles d'un camembert (ch. 2, note sur Tufte et Wainer) |
 | Quand viennent-ils ? | Barres par mois et ligne de référence | Les barres montrent la région, la ligne la moyenne des autres |
 | Ma région est-elle plus saisonnière que d'autres ? | Courbes en % | Une courbe montre une évolution dans le temps (ch. 2). Les % permettent de comparer des régions de tailles différentes |
@@ -41,6 +42,8 @@ Les chapitres cités sont ceux du cours Information Visualization.
   symbole différent sur les courbes.
 - **Guider le regard (propriétés préattentives, ch. 4) :** dans le tableau, la
   ligne de la région étudiée a un fond violet clair.
+- **Saisons en fond :** des teintes très claires regroupent les mois par saison
+  (région commune, Gestalt). Chaque saison est aussi nommée.
 - **Figure et fond (Gestalt, ch. 4) :** les pays voisins sont grisés pour faire
   ressortir la Suisse.
 

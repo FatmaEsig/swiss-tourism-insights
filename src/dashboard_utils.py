@@ -30,6 +30,16 @@ COLOR_REGION = "#8A63D2"
 # apparaît au survol et ne doit pas recouvrir la légende.
 TOOLBAR_MARGIN = 45
 
+# Saisons météorologiques : premier et dernier mois (0 = janvier), nom, teinte.
+# Ni bleu, ni orange, ni violet : ces couleurs ont déjà un sens dans l'application.
+SEASONS = (
+    (0, 1, "Hiver", "rgba(128, 136, 144, 0.18)"),
+    (2, 4, "Printemps", "rgba(90, 170, 90, 0.13)"),
+    (5, 7, "Été", "rgba(235, 200, 40, 0.17)"),
+    (8, 10, "Automne", "rgba(150, 100, 60, 0.14)"),
+    (11, 11, "Hiver", "rgba(128, 136, 144, 0.18)"),
+)
+
 REQUIRED_COLUMNS = {
     "Annee", "Mois_No", "Mois_Nom", "Region_Nom", "Arrivees", "Nuitees",
     "Suisse_Nuitées", "Taux_occupation_chambres_pct", "Latitude", "Longitude",
@@ -201,6 +211,33 @@ def style_plotly_figure(figure: go.Figure) -> go.Figure:
     figure.update_xaxes(tickfont=font, title_font=font)
     figure.update_yaxes(tickfont=font, title_font=font)
     return figure
+
+
+def add_season_bands(figure: go.Figure) -> None:
+    """Colore le fond d'un graphique mensuel selon les saisons.
+
+    Les teintes sont très claires et chaque saison est nommée : l'information ne
+    dépend pas de la couleur. Décembre a la même teinte que janvier et février.
+    """
+    for start, end, name, color in SEASONS:
+        figure.add_vrect(
+            x0=start - 0.5,
+            x1=end + 0.5,
+            fillcolor=color,
+            layer="below",
+            line_width=0,
+        )
+        if end > start:
+            figure.add_annotation(
+                x=(start + end) / 2,
+                y=1,
+                yref="paper",
+                yanchor="bottom",
+                text=name,
+                showarrow=False,
+                font_size=12,
+            )
+    figure.update_xaxes(range=[-0.5, 11.5])
 
 
 def render_chart_title(title: str, explanation: str) -> None:

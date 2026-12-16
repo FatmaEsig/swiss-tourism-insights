@@ -40,6 +40,16 @@ from src.dashboard_utils import (
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "processed" / "master_data.csv"
 MAP_SIZE_MAX = 46
 COLOR_OTHERS = "#A3A9B2"
+COUNTRIES_SHOWN = 8
+# Noms de colonnes du CSV qui ne donnent pas directement un nom de pays correct.
+COUNTRY_LABELS = {
+    "Royaume_Uni": "Royaume-Uni",
+    "Pays_Bas": "Pays-Bas",
+    "États_Unis": "États-Unis",
+    "Corée__Sud": "Corée du Sud",
+    "Autres_Asie_de_l_Est": "Autres pays d'Asie de l'Est",
+    "Autres_Afrique_du_Nord": "Autres pays d'Afrique du Nord",
+}
 # Polices fournies par le fond de carte Carto : une autre ne s'afficherait pas.
 MAP_LABEL_FONT = (
     "Montserrat SemiBold, Open Sans Bold, Noto Sans Regular, Noto Sans CJK JP Regular"
@@ -629,6 +639,116 @@ def _render_provenance(region_data: pd.DataFrame) -> None:
     st.plotly_chart(style_plotly_figure(figure), width="stretch")
 
 
+def _country_columns(data: pd.DataFrame) -> dict[str, str]:
+    """Associe chaque pays étranger du fichier OFS à sa colonne de nuitées."""
+    countries = {}
+    for column in data.columns:
+        if not column.endswith("_Nuitées"):
+            continue
+        stem = column.removesuffix("_Nuitées")
+        if stem == "Suisse" or stem.startswith("Pays_de_provenance"):
+            continue
+        countries[COUNTRY_LABELS.get(stem, stem.replace("_", " "))] = column
+    return countries
+
+
+def _render_foreign_countries(region_data: pd.DataFrame, region_label: str) -> None:
+    """Montre les premiers pays étrangers, puis les mois d'un pays au choix."""
+    columns = _country_columns(region_data)
+    foreign_nights = region_data["Etranger_Nuitees"].sum(min_count=1)
+    if not columns or pd.isna(foreign_nights) or foreign_nights <= 0:
+        return
+    totals = pd.Series(
+        {
+            country: region_data[column].sum(min_count=1)
+            for country, column in columns.items()
+        }
+    )
+    totals = totals[totals > 0].sort_values(ascending=False)
+    if totals.empty:
+        return
+
+    with st.expander("D'où viennent les visiteurs étrangers ?", expanded=False):
+        left_column, right_column = st.columns(2)
+        # Le choix est lu en premier : le pays choisi ressort dans le classement.
+        with right_column:
+            country = st.selectbox(
+                "Voir les mois d'un pays",
+                options=totals.index.tolist(),
+                key="foreign_country",
+            )
+        leading = totals.head(COUNTRIES_SHOWN)
+        with left_column:
+            render_chart_title(
+                f"Les {len(leading)} premiers pays ({region_label})",
+                "Part de chaque pays dans les nuitées étrangères de la région. Les "
+                "autres pays sont dans la liste à droite.",
+            )
+            ranking = go.Figure(
+                go.Bar(
+                    x=leading,
+                    y=leading.index,
+                    orientation="h",
+                    marker={
+                        "color": COLOR_FOREIGN,
+                        "opacity": [1 if c == country else 0.45 for c in leading.index],
+                    },
+                    text=[
+                        f"{_short_number(nights)} ({nights / foreign_nights * 100:.1f} %)"
+                        for nights in leading
+                    ],
+                    textposition="outside",
+                    cliponaxis=False,
+                    hovertemplate="%{y}<br>%{x:,.0f} nuitées<extra></extra>",
+                )
+            )
+            ranking.update_layout(
+                height=360,
+                bargap=0.25,
+                margin={"t": TOOLBAR_MARGIN, "b": 10, "l": 10, "r": 10},
+                xaxis={
+                    "showticklabels": False,
+                    "showgrid": False,
+                    "zeroline": False,
+                    "range": [0, leading.max() * 2.1],
+                },
+                yaxis={"autorange": "reversed", "title": ""},
+            )
+            st.plotly_chart(
+                style_plotly_figure(ranking), width="stretch", key="country_ranking"
+            )
+
+        with right_column:
+            monthly = (
+                region_data[region_data["Mois_No"].between(1, 12)]
+                .groupby("Mois_No")[columns[country]]
+                .mean()
+                .reindex(range(1, 13))
+            )
+            if monthly.notna().any():
+                months = go.Figure(
+                    go.Bar(
+                        x=MONTH_NAMES,
+                        y=monthly.tolist(),
+                        marker_color=COLOR_FOREIGN,
+                        hovertemplate="%{x}<br>%{y:,.0f} nuitées<extra></extra>",
+                    )
+                )
+                months.update_layout(
+                    height=340,
+                    margin={"t": TOOLBAR_MARGIN + 15, "b": 30, "l": 10, "r": 10},
+                    xaxis={
+                        "categoryorder": "array",
+                        "categoryarray": MONTH_NAMES,
+                    },
+                    yaxis={"tickformat": ",.0f", "title": "Nuitées moyennes"},
+                )
+                add_season_bands(months)
+                st.plotly_chart(
+                    style_plotly_figure(months), width="stretch", key="country_months"
+                )
+
+
 def _render_seasonality(
     monthly_data: pd.DataFrame,
     selected_region: str,
@@ -966,6 +1086,7 @@ def main() -> None:
     with right_column:
         _render_seasonality(monthly_data, selected_region)
     render_clientele_seasonality(business_report)
+    _render_foreign_countries(region_data, _region_label(selected_region))
 
     render_executive_summary(
         business_report,

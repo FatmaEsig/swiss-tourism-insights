@@ -14,6 +14,7 @@ Les chapitres cités sont ceux du cours Information Visualization.
 | Où vont les visiteurs ? | Carte à points | La position montre la région, la taille les nuitées (quantité) et la couleur l'occupation (taux). Marques et canaux, ch. 4 |
 | Quel est le poids de ma région ? | Barres horizontales triées | 13 régions : trop pour un camembert (3 à 8 parts, ch. 2). Triées, elles se lisent comme un classement |
 | Qui sont-ils ? | Barres horizontales | Deux longueurs se comparent mieux que deux angles d'un camembert (ch. 2, note sur Tufte et Wainer) |
+| De quels pays viennent-ils, et quand ? | Barres triées, puis barres par mois | 8 pays au plus (règle de 4 à 8 barres, ch. 2). Le choix d'un pays relie les deux graphiques (*connect*, Stasko, ch. 6) |
 | Quand viennent-ils ? | Barres par mois et ligne de référence | Les barres montrent la région, la ligne la moyenne des autres |
 | Ma région est-elle plus saisonnière que d'autres ? | Courbes en % | Une courbe montre une évolution dans le temps (ch. 2). Les % permettent de comparer des régions de tailles différentes |
 | De quelles régions m'inspirer ? | Tableau | Peu de lignes, avec du texte et un seul chiffre : un graphique n'apporterait rien de plus |

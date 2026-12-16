@@ -72,6 +72,9 @@ swiss-tourism-insights/
 │   ├── dashboard_utils.py
 │   └── data_preparation.py
 │
+├── .streamlit/
+│   └── config.toml               # Couleur des filtres
+│
 ├── assets/
 │   ├── logo.png
 │   └── logo_sombre.png

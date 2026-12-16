@@ -22,6 +22,7 @@ MONTH_NAMES = [
 COLOR_SWISS = "#0072B2"
 COLOR_FOREIGN = "#D55E00"
 COLOR_REGION = "#8A63D2"
+COLOR_SELECTION = "#D3222A"  # filtres sélectionnés (rouge du logo)
 
 # Espace libre en haut des graphiques pour la barre d'outils Plotly, qui
 # apparaît au survol et ne doit pas recouvrir la légende.
@@ -299,6 +300,27 @@ def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
         color: inherit !important;
         font-size: {body_size}px !important;
         line-height: {line_height} !important;
+    }}
+    /* Filtres : nom complet (sur deux lignes si besoin) et rouge du logo,
+       lisible avec du texte blanc en mode clair comme en mode sombre. */
+    [data-testid="stMultiSelect"] [role="group"],
+    [data-testid="stMultiSelect"] [data-testid="stMultiSelectTagsContainer"] {{
+        max-height: none !important;
+    }}
+    [data-testid="stMultiSelect"] [data-tag] {{
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 28px !important;
+        padding-top: 3px !important;
+        padding-bottom: 3px !important;
+        line-height: 1.25 !important;
+        background-color: {COLOR_SELECTION} !important;
+        color: #FFFFFF !important;
+    }}
+    [data-testid="stMultiSelect"] [data-tag] > span[title] {{
+        max-width: none !important;
+        overflow: visible !important;
+        white-space: normal !important;
     }}
     [data-testid="stTable"] thead th,
     [data-testid="stTable"] thead th * {{

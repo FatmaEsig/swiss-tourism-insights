@@ -28,7 +28,6 @@ from src.dashboard_utils import (
     add_season_bands,
     render_accessibility_control,
     render_chart_title,
-    render_journey_banner,
     render_page_transition,
     style_plotly_figure,
     sync_selected_region,
@@ -851,7 +850,6 @@ def main() -> None:
         & regional_typologies
     ].copy()
 
-    render_journey_banner(1)
     st.title(f"Diagnostic régional ({period})")
     st.markdown(
         "Qui vient dans votre région, quand, et où reste-t-il de la place ?"

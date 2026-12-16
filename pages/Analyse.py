@@ -18,7 +18,6 @@ from src.dashboard_utils import (
     add_season_bands,
     render_chart_title,
     render_accessibility_control,
-    render_journey_banner,
     render_page_transition,
     render_source_note,
     style_plotly_figure,
@@ -669,7 +668,6 @@ def main() -> None:
         if start_year == end_year
         else f"{start_year}–{end_year}"
     )
-    render_journey_banner(2)
     st.title(f"Comparaison des régions ({period})")
     st.markdown("Quelles régions remplissent mieux leurs mois creux ?")
     if primary_region is not None:

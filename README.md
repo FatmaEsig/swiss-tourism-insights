@@ -72,6 +72,10 @@ swiss-tourism-insights/
 │   ├── dashboard_utils.py
 │   └── data_preparation.py
 │
+├── assets/
+│   ├── logo.png
+│   └── logo_sombre.png
+│
 ├── docs/
 │   └── choix_de_visualisation.md
 │

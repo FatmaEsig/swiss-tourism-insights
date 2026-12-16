@@ -2,11 +2,10 @@
 
 import streamlit as st
 
-from src.dashboard_utils import render_accessibility_control, render_journey_banner
+from src.dashboard_utils import render_accessibility_control
 
 
 render_accessibility_control()
-render_journey_banner(3)
 st.title("Sources et méthode")
 st.subheader("Objectifs du projet et questions métier")
 st.table(

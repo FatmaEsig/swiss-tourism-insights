@@ -1,5 +1,6 @@
 """Fonctions partagées par l'application et ses pages Streamlit."""
 
+import base64
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -10,16 +11,12 @@ import streamlit as st
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DATA_PATH = ROOT_DIR / "data" / "processed" / "master_data.csv"
+LOGO_DIR = ROOT_DIR / "assets"
 
 MONTH_NAMES = [
     "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
     "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
 ]
-JOURNEY_STEPS = (
-    "Diagnostic régional",
-    "Comparaison des régions",
-    "Sources et méthode",
-)
 
 # Une couleur garde le même sens sur toutes les pages (daltonisme : Okabe-Ito).
 COLOR_SWISS = "#0072B2"
@@ -322,6 +319,35 @@ def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
     st.markdown(css, unsafe_allow_html=True)
 
 
+@st.cache_data(show_spinner=False)
+def _logo_image(dark_mode: bool) -> str:
+    """Prépare le logo pour la page, avec un mât clair en mode sombre."""
+    path = LOGO_DIR / ("logo_sombre.png" if dark_mode else "logo.png")
+    if not path.exists():
+        return ""
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return (
+        f'<img src="data:image/png;base64,{encoded}" alt="" '
+        'style="height:100px;width:auto;flex-shrink:0">'
+    )
+
+
+def _render_app_header() -> None:
+    """Affiche le logo et le nom de l'application."""
+    scale, family, _ = _accessibility_preferences()
+    st.markdown(
+        '<div style="display:flex;align-items:center;gap:1.25rem">'
+        f"{_logo_image(st.context.theme.type == 'dark')}"
+        f'<div style="font-family:{family.replace(chr(34), chr(39))};line-height:1.25">'
+        f'<div style="font-size:{round(30 * scale)}px;font-weight:700">'
+        "Swiss Tourism Insights</div>"
+        f'<div style="font-size:{round(17 * scale)}px">'
+        "Comprendre la fréquentation des hôtels en Suisse</div>"
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
 def render_accessibility_control() -> None:
     """Affiche le contrôle compact et applique ses préférences."""
     st.session_state.setdefault("a11y_font_scale", "Standard")
@@ -330,7 +356,9 @@ def render_accessibility_control() -> None:
         "Sans-serif (moderne)",
     )
 
-    _, control_column = st.columns([3, 1])
+    title_column, control_column = st.columns([3, 1], vertical_alignment="center")
+    with title_column:
+        _render_app_header()
     with control_column:
         with st.popover(":material/accessibility: Accessibilité"):
             st.selectbox(
@@ -364,24 +392,6 @@ def render_source_note() -> None:
             `nuitées ÷ arrivées`.
             """
         )
-
-
-def render_journey_banner(active_step: int) -> None:
-    """Affiche l'étape active du parcours analytique en trois pages."""
-    if active_step not in range(1, len(JOURNEY_STEPS) + 1):
-        raise ValueError(f"Étape de parcours invalide : {active_step}")
-
-    with st.container(border=True):
-        columns = st.columns(len(JOURNEY_STEPS))
-        for step_number, (column, title) in enumerate(
-            zip(columns, JOURNEY_STEPS),
-            start=1,
-        ):
-            label = f"{step_number}. {title}"
-            if step_number == active_step:
-                column.info(f"**{label}**")
-            else:
-                column.caption(label)
 
 
 def render_page_transition(target_page: str, label: str) -> None:

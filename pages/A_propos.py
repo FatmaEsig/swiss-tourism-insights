@@ -62,8 +62,11 @@ with sources_tab:
         de l'hébergement touristique (**HESTA**). Le projet utilise les fichiers
         OFS d'offre/demande et de provenance des hôtes :
 
-        - `data/raw/OFS_offre_demande.xlsx` ;
-        - `data/raw/OFS_provenance.xlsx`.
+        - `data/raw/OFS_offre_demande.xlsx` :
+        [Lien vers les données d'offre/demande](https://www.pxweb.bfs.admin.ch/pxweb/fr/px-x-1003020000_203/-/px-x-1003020000_203.px/)
+
+        - `data/raw/OFS_provenance.xlsx` :
+        [Lien vers les données de provenance](https://www.pxweb.bfs.admin.ch/pxweb/fr/px-x-1003020000_103/-/px-x-1003020000_103.px/)
 
         Le pipeline `src/data_preparation.py` lit les dimensions et les mesures de
         ces classeurs. Les cellules fusionnées des dimensions sont propagées vers
@@ -92,8 +95,9 @@ with sources_tab:
         - **Arrivée :** arrivée d'un hôte dans un établissement ; elle ne correspond
           pas à une nuitée.
         - **Durée moyenne estimée :** nuitées totales divisées par arrivées totales.
-        - **Part mensuelle des nuitées :** moyenne des nuitées du mois divisée par
-          le total d'une année moyenne. Les douze mois totalisent 100 %.
+        - **Part mensuelle des nuitées :** moyenne des nuitées pour un mois donné, 
+          rapportée à la somme des moyennes mensuelles des douze mois. 
+          Les douze parts totalisent 100 %.
         """
     )
     st.caption(
@@ -116,18 +120,16 @@ with scope_tab:
 
         ### Année 2026 incomplète
 
-        Les données 2026 s'arrêtent en août. Les profils mensuels utilisent donc
-        des moyennes par mois, pas des sommes, pour ne pas sous-estimer septembre
-        à décembre.
+        Les données de 2026 s'arrêtent en août. Les profils de saisonnalité sont donc 
+        calculés à partir des moyennes mensuelles des années disponibles, 
+        afin de limiter l'effet des mois manquants en 2026.
 
         ### Météo et prix hôteliers
 
-        Les variables météorologiques et les prix n'ont pas été intégrés :
-        le projet n'a pas retenu de séries publiques présentant une couverture
-        suffisamment fine, homogène et fiable à la fois par mois et par région
-        pour les rapprocher des données HESTA. Leur absence limite l'analyse des
-        facteurs explicatifs ; les écarts de fréquentation ne permettent donc pas,
-        à eux seuls, de conclure à une relation de cause à effet.
+        Les variables météorologiques et les prix hôteliers n'ont pas été intégrés au 
+        projet, faute de disposer, dans le périmètre de cette étude, de séries suffisamment 
+        fines, homogènes et fiables à la fois par mois et par région pour les rapprocher 
+        des données HESTA.
 
         ### Règles d'interprétation
 
@@ -163,8 +165,14 @@ with ai_tab:
         données. L'équipe les a confrontées aux fichiers OFS et au code du projet,
         a vérifié les agrégations et les règles de calcul, a exécuté le pipeline
         et les pages, puis a ajusté les visualisations après inspection de leur
-        rendu. Les interprétations restent à valider avec les
-        données et le contexte de terrain.
+        rendu. Les interprétations sont établies à partir des données disponibles 
+        et doivent être considérées en tenant compte des limites des données et 
+        du contexte étudié.
+
+        ### Responsabilité de l'équipe
+        Les choix méthodologiques, les traitements de données et les résultats 
+        présentés dans l'application restent sous la responsabilité de l'équipe 
+        du projet.
         """
     )
     st.caption(

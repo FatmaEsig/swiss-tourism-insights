@@ -1,0 +1,8 @@
+# Couleur des filtres : une seule couleur, qui veut dire « sélectionné ».
+# Mode clair : rouge du logo (contraste de 5 avec le blanc).
+# Mode sombre : rouge plus clair, plus lisible sur le fond noir.
+[theme.light]
+primaryColor = "#D3222A"
+
+[theme.dark]
+primaryColor = "#FF4B4B"

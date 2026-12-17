@@ -11,8 +11,13 @@ import plotly.express as px
 import streamlit as st
 
 from src.dashboard_utils import (
+    COLOR_FOREIGN,
+    COLOR_REGION,
+    COLOR_SWISS,
+    TOOLBAR_MARGIN,
+    add_season_bands,
+    render_chart_title,
     render_accessibility_control,
-    render_journey_banner,
     render_page_transition,
     render_source_note,
     style_plotly_figure,
@@ -52,6 +57,10 @@ REGION_KEY_ALIASES = {
     "rgionzurichoise": "regionzurichoise",
     "regionbeloise": "regionbaloise",
 }
+# Le bleu et l'orange sont réservés à la clientèle suisse et étrangère.
+REGION_COLORS = [
+    COLOR_REGION, "#1B8A5A", "#C2459B", "#8A7A1F", "#1A8C99", "#A0623A", "#7A828C",
+]
 DEFAULT_REGION_KEYS = (
     "regionzurichoise",
     "grisons",
@@ -110,6 +119,8 @@ def load_data() -> pd.DataFrame:
         "Mois_No",
         "Mois_Nom",
         "Region_Nom",
+        "Typologie",
+        "Atouts_Cles",
         "Arrivees",
         "Nuitees",
     }
@@ -137,7 +148,7 @@ def load_data() -> pd.DataFrame:
         data[column] = pd.to_numeric(data[column], errors="coerce")
 
     data["Suisse_Nuitees"] = data[swiss_nights_column]
-    for column in ("Region_Nom", "Mois_Nom"):
+    for column in ("Region_Nom", "Mois_Nom", "Typologie", "Atouts_Cles"):
         data[column] = data[column].astype("string").str.strip()
 
     data["Region_Key"] = data["Region_Nom"].map(_region_key)
@@ -166,14 +177,18 @@ def _monthly_data(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def _build_seasonality(monthly: pd.DataFrame) -> pd.DataFrame:
-    """Calcule la part de chaque mois dans les nuitées de la période par région."""
+    """Calcule la part de chaque mois dans l'année moyenne d'une région.
+
+    On prend la moyenne par mois et non la somme : la dernière année peut être
+    incomplète (2026 s'arrête en août) et sous-estimerait les mois manquants.
+    """
     monthly_totals = (
         monthly.groupby(
             ["Region_Key", "Region_Affichee", "Mois_No"],
             as_index=False,
             observed=True,
         )["Nuitees"]
-        .sum(min_count=1)
+        .mean()
     )
     if monthly_totals.empty:
         return monthly_totals.assign(
@@ -206,47 +221,48 @@ def _render_seasonality_line(
     selected_regions: list[str],
 ) -> None:
     """Affiche les profils mensuels avec une légende Plotly interactive."""
-    st.markdown("**Profil saisonnier comparé — part des nuitées par mois**")
-    st.caption(
-        "Objectif visé : comparer la forme de la saisonnalité entre régions, "
-        "indépendamment de leurs volumes totaux."
+    render_chart_title(
+        "Saisonnalité des régions",
+        "Part de chaque mois dans l'année moyenne de la région (total : 100 %). "
+        "Permet de comparer des régions de tailles différentes. Un creux signale "
+        "une basse saison.",
     )
     chart = px.line(
         seasonality.sort_values("Mois_No"),
         x="Mois_Nom",
         y="Part_nuitees_pct",
         color="Region_Affichee",
+        symbol="Region_Affichee",
         markers=True,
         category_orders={
             "Mois_Nom": MONTH_NAMES,
             "Region_Affichee": selected_regions,
         },
-        color_discrete_sequence=px.colors.qualitative.Safe,
+        color_discrete_sequence=REGION_COLORS,
         labels={
             "Mois_Nom": "Mois",
-            "Part_nuitees_pct": "Part des nuitées sur la période (%)",
+            "Part_nuitees_pct": "Part des nuitées",
             "Region_Affichee": "Région",
         },
     )
     chart.update_layout(
         height=440,
         hovermode="x unified",
-        legend_title_text="Région",
-        yaxis={"tickformat": ".1f", "ticksuffix": "%"},
-        xaxis={"categoryorder": "array", "categoryarray": MONTH_NAMES},
+        legend_title_text="",
+        yaxis={"tickformat": ".0f", "ticksuffix": " %", "rangemode": "tozero"},
+        xaxis={
+            "categoryorder": "array",
+            "categoryarray": MONTH_NAMES,
+            "title": "",
+        },
+        margin={"t": TOOLBAR_MARGIN + 15},
     )
+    add_season_bands(chart)
     chart.update_traces(
         hovertemplate="%{x}<br>Part des nuitées : %{y:.1f} %<extra>%{fullData.name}</extra>"
     )
     st.plotly_chart(style_plotly_figure(chart), width="stretch")
-    st.caption(
-        "**Astuce :** cliquez sur une région dans la légende pour la masquer ou "
-        "l'afficher, ou double-cliquez pour l'isoler. "
-        "**Lecture :** les pics indiquent les mois où la région concentre une "
-        "part élevée de ses nuitées sur la période ; les creux signalent des "
-        "opportunités potentielles hors saison. Les 12 mois totalisent 100 % "
-        "pour chaque région."
-    )
+    st.caption("Cliquez sur une région dans la légende pour la masquer.")
 
 
 def _render_heatmap(
@@ -282,11 +298,6 @@ def _render_heatmap(
     )
     matrix.index = [region_key_to_label.get(key, key) for key in matrix.index]
     matrix.columns = MONTH_NAMES
-    st.markdown("**Matrice de saisonnalité — part des nuitées par mois**")
-    st.caption(
-        "Objectif visé : repérer rapidement les mois forts et faibles de chaque "
-        "région pour cibler les périodes à développer."
-    )
     chart = px.imshow(
         matrix,
         x=MONTH_NAMES,
@@ -302,8 +313,14 @@ def _render_heatmap(
     )
     chart.update_layout(
         height=max(350, min(720, 42 * len(region_order) + 150)),
-        coloraxis_colorbar={"title": "Part des nuitées (%)"},
-        xaxis={"categoryorder": "array", "categoryarray": MONTH_NAMES},
+        coloraxis_showscale=False,
+        xaxis={
+            "categoryorder": "array",
+            "categoryarray": MONTH_NAMES,
+            "title": "",
+        },
+        yaxis_title="",
+        margin={"t": TOOLBAR_MARGIN},
     )
     chart.update_traces(
         hovertemplate=(
@@ -312,14 +329,7 @@ def _render_heatmap(
         )
     )
     st.plotly_chart(style_plotly_figure(chart), width="stretch")
-    st.caption(
-        "Chaque case indique la part (%) des nuitées de la région observée durant "
-        "ce mois sur la période sélectionnée. Les parts des 12 mois totalisent "
-        "100 % pour une région ; une répartition parfaitement égale correspondrait "
-        "à environ 8,3 % par mois. Par exemple, 15,1 % en février signifie que "
-        "15,1 % des nuitées de cette région ont été enregistrées en février. "
-        "Les couleurs plus claires indiquent une part plus élevée."
-    )
+    st.caption("Si l'année était parfaitement régulière, chaque mois vaudrait 8.3 %.")
 
 
 def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> None:
@@ -374,10 +384,10 @@ def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> Non
         categories=selected_regions,
         ordered=True,
     )
-    st.markdown("**Structure de clientèle — Suisse et étranger**")
-    st.caption(
-        "Objectif visé : comparer le poids des nuitées des résidents suisses "
-        "et des visiteurs étrangers dans chaque région."
+    render_chart_title(
+        "Clientèle suisse et étrangère",
+        "Part des nuitées des résidents suisses et des visiteurs étrangers. "
+        "Chaque barre totalise 100 %.",
     )
     chart = px.bar(
         clientele_longue,
@@ -390,7 +400,7 @@ def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> Non
             "Region_Affichee": selected_regions,
             "Origine": ["Suisse", "Étranger"],
         },
-        color_discrete_map={"Suisse": "#0072B2", "Étranger": "#D55E00"},
+        color_discrete_map={"Suisse": COLOR_SWISS, "Étranger": COLOR_FOREIGN},
         hover_data={
             "Nuitees": ":,.0f",
             "Part_pct": ":.1f",
@@ -407,8 +417,10 @@ def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> Non
     chart.update_layout(
         height=max(350, min(720, 42 * len(selected_regions) + 150)),
         barmode="stack",
-        xaxis={"range": [0, 100], "ticksuffix": "%", "title": "Part des nuitées"},
-        legend_title_text="Origine des nuitées",
+        xaxis={"range": [0, 100], "ticksuffix": " %", "title": "Part des nuitées"},
+        yaxis_title="",
+        legend_title_text="",
+        margin={"t": TOOLBAR_MARGIN},
     )
     chart.update_traces(
         hovertemplate=(
@@ -417,10 +429,6 @@ def _render_clientele(monthly: pd.DataFrame, selected_regions: list[str]) -> Non
         )
     )
     st.plotly_chart(style_plotly_figure(chart), width="stretch")
-    st.caption(
-        "Chaque barre totalise 100 %. « Suisse » désigne les nuitées de résidents "
-        "suisses ; « Étranger » correspond aux nuitées totales moins les nuitées suisses."
-    )
 
 
 def _render_insights(seasonality: pd.DataFrame) -> None:
@@ -461,18 +469,72 @@ def _render_insights(seasonality: pd.DataFrame) -> None:
         str(most_regular["Region_Affichee"]),
         help="Région ayant le plus petit écart entre sa part mensuelle maximale et minimale.",
     )
-    st.success(
-        f"**Plus saisonnière :** {most_seasonal['Region_Affichee']} présente une "
-        f"amplitude de **{most_seasonal['Amplitude_pp']:.1f} points de pourcentage**. "
-        f"Son mois le plus fort est **{strongest_month}** et son mois le plus faible "
-        f"est **{weakest_month}**."
+    columns[0].caption(
+        f"{most_seasonal['Amplitude_pp']:.1f} points d'écart entre "
+        f"{str(strongest_month).lower()} et {str(weakest_month).lower()}."
     )
-    st.info(
-        f"**Plus régulière :** {most_regular['Region_Affichee']} présente l'amplitude "
-        f"la plus faible (**{most_regular['Amplitude_pp']:.1f} points de pourcentage**). "
-        "Une saisonnalité moins marquée peut inspirer des offres mieux réparties "
-        "sur l'année."
+    columns[1].caption(
+        f"{most_regular['Amplitude_pp']:.1f} points d'écart entre le mois le plus "
+        "fort et le mois le plus faible."
     )
+
+
+def _build_inspiration(monthly: pd.DataFrame, region_key: str) -> pd.DataFrame:
+    """Liste la région et celles du même profil qui sont plus régulières qu'elle."""
+    profiles = (
+        _build_seasonality(monthly)
+        .groupby(["Region_Key", "Region_Affichee"], as_index=False)["Part_nuitees_pct"]
+        .agg(lambda shares: shares.max() - shares.min())
+        .rename(columns={"Part_nuitees_pct": "Ecart"})
+    )
+    metadata = monthly.groupby("Region_Key", as_index=False).agg(
+        Typologie=("Typologie", "first"),
+        Atouts_Cles=("Atouts_Cles", "first"),
+    )
+    profiles = profiles.merge(metadata, on="Region_Key", how="left")
+    target = profiles[profiles["Region_Key"].eq(region_key)]
+    if target.empty:
+        return target
+    similar = profiles[
+        profiles["Typologie"].eq(target["Typologie"].iloc[0])
+        & profiles["Ecart"].lt(target["Ecart"].iloc[0])
+    ].sort_values("Ecart")
+    return pd.concat([target, similar], ignore_index=True)
+
+
+def _render_inspiration(monthly: pd.DataFrame, region_key: str) -> None:
+    """Affiche les régions au même profil dont l'année est plus régulière."""
+    regions = _build_inspiration(monthly, region_key)
+    if regions.empty:
+        return
+    label = regions["Region_Affichee"].iloc[0]
+    typology = regions["Typologie"].iloc[0]
+    st.subheader("S'inspirer d'autres régions")
+    if len(regions) == 1:
+        st.markdown(
+            f"**{label}** est déjà la région la plus régulière du profil "
+            f"« {typology} »."
+        )
+        return
+    render_chart_title(
+        f"Même profil que {label} ({typology}), mais plus régulières",
+        "L'écart compare le mois le plus fort et le mois le plus faible : plus il "
+        "est petit, plus l'année est régulière. Les atouts sont décrits par "
+        "l'équipe et ne prouvent pas la cause de cette régularité.",
+    )
+    # La clé sert au style : la première ligne (région étudiée) est surlignée.
+    with st.container(key="inspiration"):
+        st.table(
+            pd.DataFrame(
+                {
+                    "Région": regions["Region_Affichee"],
+                    "Écart entre les mois": regions["Ecart"].map(
+                        "{:.1f} points".format
+                    ),
+                    "Atouts": regions["Atouts_Cles"],
+                }
+            ).set_index("Région")
+        )
 
 
 def main() -> None:
@@ -561,9 +623,9 @@ def main() -> None:
     st.session_state["analyse_years"] = shared_years
 
     with st.sidebar:
-        st.subheader("1. Filtres de comparaison")
+        st.subheader("Filtres")
         selected_years = st.slider(
-            "Période d'analyse",
+            "Période",
             min_value=years[0],
             max_value=years[-1],
             step=1,
@@ -606,13 +668,8 @@ def main() -> None:
         if start_year == end_year
         else f"{start_year}–{end_year}"
     )
-    render_journey_banner(2)
-    st.title("Comparaison Multi-Régions & Saisonnalité")
-    st.info(
-        "Objectif : Comparer les dynamiques saisonnières et la structure de "
-        "clientèle entre plusieurs régions afin d'identifier des modèles inspirants "
-        "et des opportunités hors saison."
-    )
+    st.title(f"Comparaison des régions ({period})")
+    st.markdown("Quelles régions remplissent mieux leurs mois creux ?")
     if primary_region is not None:
         primary_key = label_to_key[primary_region]
         shared_region = sync_selected_region(
@@ -627,10 +684,6 @@ def main() -> None:
             [label_to_key[region] for region in selected_regions]
         )
     ].copy()
-    st.subheader(
-        f"Analyse comparative — Période {period} "
-        f"({len(selected_regions)} régions)"
-    )
 
     if not selected_regions:
         st.warning("Sélectionnez au moins une région pour afficher les comparaisons.")
@@ -653,24 +706,25 @@ def main() -> None:
         render_source_note()
         return
 
-    st.subheader("2. Comparaison saisonnière interactive")
-    _render_seasonality_line(seasonality, selected_regions)
-
-    heatmap_column, clientele_column = st.columns(2)
-    with heatmap_column:
-        st.markdown("#### 3. Matrice de saisonnalité")
-        _render_heatmap(seasonality, selected_regions)
-    with clientele_column:
-        st.markdown("#### 4. Benchmarking clientèle : Suisse vs étranger")
-        _render_clientele(monthly, selected_regions)
-
-    st.subheader("5. Enseignements clés de cette comparaison")
+    # La région principale vient en premier : elle garde la couleur « région ».
+    ordered_regions = [
+        primary_region,
+        *(region for region in selected_regions if region != primary_region),
+    ]
+    _render_seasonality_line(seasonality, ordered_regions)
+    with st.expander("Voir les parts exactes par mois"):
+        _render_heatmap(seasonality, ordered_regions)
     _render_insights(seasonality)
+    _render_clientele(monthly, ordered_regions)
+    # Toutes les régions sont examinées, pas seulement celles choisies à gauche.
+    _render_inspiration(
+        _monthly_data(data[data["Annee"].between(start_year, end_year)]),
+        label_to_key[primary_region],
+    )
     render_source_note()
     render_page_transition(
-        "pages/Recommandations.py",
-        f"Simuler un scénario hors-saison pour {primary_region}",
-        "Poursuivez avec la région principale sélectionnée.",
+        "pages/A_propos.py",
+        "Voir la page Sources et méthode",
     )
 
 

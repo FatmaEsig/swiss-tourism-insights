@@ -1,9 +1,8 @@
 # Swiss Tourism Insights - Projet de Visualisation de Données
 
 Application web interactive développée avec **Streamlit** et **Plotly** pour
-analyser la fréquentation hôtelière en Suisse, comprendre la saisonnalité des
-régions urbaines et alpines, et simuler des stratégies de développement hors
-saison.
+analyser la fréquentation hôtelière en Suisse, comparer la saisonnalité des
+régions et repérer celles dont la fréquentation est la plus régulière.
 
 ## Auteurs
 
@@ -22,8 +21,7 @@ L'application permet de :
 - analyser la part de clientèle suisse et étrangère ;
 - étudier les profils de séjour ;
 - visualiser la saisonnalité mensuelle ;
-- simuler l'impact d'une hausse de fréquentation pendant les mois creux ;
-- consulter des analyses et des recommandations basées sur les données.
+- trouver des régions au même profil, mais plus régulières sur l'année.
 
 ## Sources de données
 
@@ -57,40 +55,53 @@ swiss-tourism-insights/
 │   │   ├── OFS_offre_demande.xlsx
 │   │   └── OFS_provenance.xlsx
 │   │
-│   └── processed/
-│       └── master_data.csv       # Généré par le script de préparation
+│   ├── processed/
+│   │   └── master_data.csv       # Généré par le script de préparation
+│   │
+│   └── geo/
+│       └── suisse.geojson        # Contour de la Suisse (Natural Earth)
 │
 ├── pages/
 │   ├── A_propos.py
 │   ├── Analyse.py
-│   ├── Diagnostic.py
-│   └── Recommandations.py
+│   └── Diagnostic.py
 │
 ├── src/
-│   ├── analysis.py
+│   ├── activities.py
+│   ├── business_reporting.py
 │   ├── dashboard_utils.py
-│   ├── data_preparation.py
-│   └── data_processing.py
+│   └── data_preparation.py
 │
-└── assets/
+├── .streamlit/
+│   └── config.toml               # Couleur des filtres
+│
+├── assets/
+│   ├── logo.png
+│   └── logo_sombre.png
+│
+├── docs/
+│   └── choix_de_visualisation.md
+│
+└── tests/
+    └── test_business_reporting.py
 ```
 
 ## Installation et exécution
 
 ### Prérequis
 
-- Python 3.10 ou version ultérieure ;
+- Python 3.11 ou version ultérieure (testé avec 3.12) ;
 - `pip` ;
 - une connexion Internet lors de l'installation des dépendances.
 
-### Étape 1 — Cloner le dépôt
+### Étape 1 : Cloner le dépôt
 
 ```bash
 git clone https://github.com/FatmaEsig/swiss-tourism-insights.git
 cd swiss-tourism-insights
 ```
 
-### Étape 2 — Créer et activer un environnement virtuel
+### Étape 2 : Créer et activer un environnement virtuel
 
 Sous Windows PowerShell :
 
@@ -106,33 +117,26 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### Étape 3 — Installer les dépendances
+### Étape 3 : Installer les dépendances
 
 ```bash
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-### Étape 4 — Générer le fichier maître
+### Étape 4 : Régénérer le fichier maître (facultatif)
 
-Cette étape est indispensable avant le lancement de l'application : elle lit les
-fichiers OFS bruts, les nettoie, les fusionne et génère le CSV utilisé par
-Streamlit.
+Le fichier `master_data.csv` est déjà dans le dépôt : vous pouvez passer à
+l'étape 5. Cette commande le recrée à partir des fichiers OFS bruts.
 
 ```bash
 python src/data_preparation.py
 ```
 
-Le fichier suivant doit alors être présent :
-
-```text
-data/processed/master_data.csv
-```
-
-### Étape 5 — Lancer l'application
+### Étape 5 : Lancer l'application
 
 ```bash
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 L'application s'ouvre ensuite dans le navigateur à l'adresse indiquée par
@@ -140,13 +144,13 @@ Streamlit, généralement `http://localhost:8501`.
 
 ## Navigation dans l'application
 
-La navigation explicite de Streamlit guide l'utilisateur à travers quatre pages :
+La navigation explicite de Streamlit guide l'utilisateur à travers trois pages :
 
 1. **Diagnostic régional** : carte interactive, indicateurs, clientèle et
    saisonnalité d'une région ;
-2. **Comparaison multi-régions** : profils saisonniers et structure de clientèle ;
-3. **Simulation & Pistes** : scénario hors-saison et inspirations régionales ;
-4. **Méthodologie & Sources** : préparation, limites, transparence sur l'IA et
+2. **Comparaison des régions** : profils saisonniers, structure de clientèle et
+   régions dont s'inspirer ;
+3. **Sources et méthode** : préparation, limites, transparence sur l'IA et
    guide de reproduction.
 
 ## Technologies utilisées
@@ -164,8 +168,8 @@ La navigation explicite de Streamlit guide l'utilisateur à travers quatre pages
 - **Durée moyenne** : nombre moyen de nuitées par arrivée, calculé par
   `Nuitées / Arrivées` ;
 - **Taux d'occupation des chambres** : part des chambres disponibles occupées ;
-- **Basse saison** : dans l'outil de simulation, les quatre mois présentant les
-  plus faibles nuitées historiques pour la région sélectionnée.
+- **Mois creux** : les quatre mois avec le moins de nuitées en moyenne pour la
+  région sélectionnée.
 
 ## Limites
 
@@ -173,6 +177,8 @@ Les analyses décrivent les données historiques disponibles auprès de l'OFS.
 Les coordonnées utilisées dans la carte sont des points indicatifs des régions
 et ne représentent pas leurs frontières administratives ou touristiques.
 
-La simulation du chapitre 4 est un scénario pédagogique : elle ne constitue pas
-une prévision et ne modélise pas les prix, la capacité hôtelière, la météo, les
-événements ou les effets de substitution entre régions.
+Les données 2026 s'arrêtent en août : les profils mensuels utilisent des moyennes
+par mois pour ne pas sous-estimer septembre à décembre.
+
+Les atouts des régions sont décrits par l'équipe. Ils ne prouvent pas la cause
+d'une meilleure fréquentation.

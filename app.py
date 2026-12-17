@@ -17,15 +17,11 @@ pages = [
     ),
     st.Page(
         "pages/Analyse.py",
-        title="2. Comparaison multi-régions",
-    ),
-    st.Page(
-        "pages/Recommandations.py",
-        title="3. Simulation & Pistes",
+        title="2. Comparaison des régions",
     ),
     st.Page(
         "pages/A_propos.py",
-        title="4. Méthodologie & Sources",
+        title="3. Sources et méthode",
     ),
 ]
 

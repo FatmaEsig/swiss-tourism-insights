@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
 import unicodedata
@@ -9,6 +10,7 @@ import unicodedata
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+from plotly.colors import sample_colorscale
 import streamlit as st
 
 from src.activities import render_activities_section
@@ -19,8 +21,13 @@ from src.business_reporting import (
     render_executive_summary,
 )
 from src.dashboard_utils import (
+    COLOR_FOREIGN,
+    COLOR_REGION,
+    COLOR_SWISS,
+    TOOLBAR_MARGIN,
+    add_season_bands,
     render_accessibility_control,
-    render_journey_banner,
+    render_chart_title,
     render_page_transition,
     style_plotly_figure,
     sync_selected_region,
@@ -30,6 +37,23 @@ from src.dashboard_utils import (
 
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "processed" / "master_data.csv"
+MAP_SIZE_MAX = 46
+COLOR_OTHERS = "#A3A9B2"
+COUNTRIES_SHOWN = 8
+# Noms de colonnes du CSV qui ne donnent pas directement un nom de pays correct.
+COUNTRY_LABELS = {
+    "Royaume_Uni": "Royaume-Uni",
+    "Pays_Bas": "Pays-Bas",
+    "États_Unis": "États-Unis",
+    "Corée__Sud": "Corée du Sud",
+    "Autres_Asie_de_l_Est": "Autres pays d'Asie de l'Est",
+    "Autres_Afrique_du_Nord": "Autres pays d'Afrique du Nord",
+}
+# Polices fournies par le fond de carte Carto : une autre ne s'afficherait pas.
+MAP_LABEL_FONT = (
+    "Montserrat SemiBold, Open Sans Bold, Noto Sans Regular, Noto Sans CJK JP Regular"
+)
+BORDER_PATH = Path(__file__).resolve().parents[1] / "data" / "geo" / "suisse.geojson"
 MONTH_NAMES = [
     "Janvier",
     "Février",
@@ -236,14 +260,14 @@ def _aggregate_regions(data: pd.DataFrame) -> pd.DataFrame:
 def format_number(value: object) -> str:
     """Formate un nombre avec des espaces, selon les conventions françaises."""
     if pd.isna(value):
-        return "—"
+        return "n. d."
     return f"{float(value):,.0f}".replace(",", " ")
 
 
 def render_sidebar(data: pd.DataFrame) -> tuple[tuple[int, int], list[str]]:
     """Affiche les filtres globaux et la provenance des données."""
     with st.sidebar:
-        st.title("Filtres & Paramètres")
+        st.subheader("Filtres")
         years = sorted(data["Annee"].dropna().astype(int).unique().tolist())
         if not years:
             st.info("Aucune année disponible dans les données.")
@@ -286,20 +310,117 @@ def render_sidebar(data: pd.DataFrame) -> tuple[tuple[int, int], list[str]]:
     return year_range, selected_typologies
 
 
+@st.cache_data(show_spinner=False)
+def _map_layers() -> list[dict[str, object]]:
+    """Voile gris sur les pays voisins et contour qui fait ressortir la Suisse."""
+    if not BORDER_PATH.exists():
+        return []
+    border = json.loads(BORDER_PATH.read_text(encoding="utf-8"))
+    swiss_ring = border["geometry"]["coordinates"][0]
+    around = [[-25, 30], [45, 30], [45, 65], [-25, 65], [-25, 30]]
+    neighbours = {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {"type": "Polygon", "coordinates": [around, swiss_ring]},
+    }
+    return [
+        {
+            "sourcetype": "geojson",
+            "source": neighbours,
+            "type": "fill",
+            "color": "#E3E5E8",
+            "opacity": 0.8,
+            "below": "traces",
+        },
+        {
+            "sourcetype": "geojson",
+            "source": border,
+            "type": "line",
+            "color": "#5F6670",
+            "line": {"width": 1.5},
+            "below": "traces",
+        },
+    ]
+
+
+def _short_number(value: float) -> str:
+    """Abrège un nombre pour une étiquette : 57M, 5.5M ou 620k."""
+    if value >= 9_950_000:
+        return f"{value / 1_000_000:.0f}M"
+    if value >= 999_500:
+        return f"{value / 1_000_000:.1f}M"
+    if value >= 1_000:
+        return f"{value / 1_000:.0f}k"
+    return f"{value:.0f}"
+
+
+def _label_color(occupancy: float, lowest: float, highest: float) -> str:
+    """Choisit un texte noir ou blanc selon la couleur Cividis du rond."""
+    if pd.isna(occupancy):
+        return "#FFFFFF"
+    position = (occupancy - lowest) / (highest - lowest) if highest > lowest else 0.5
+    rgb = sample_colorscale("Cividis", [position], colortype="tuple")[0]
+    linear = [
+        channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+        for channel in rgb
+    ]
+    luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    return "#111111" if luminance > 0.179 else "#FFFFFF"
+
+
+def _add_map_labels(figure: go.Figure, map_data: pd.DataFrame) -> None:
+    """Écrit les nuitées dans les ronds, ou dessous si le rond est trop petit.
+
+    Les étiquettes sont des traces à part : le clic et le survol des ronds
+    restent inchangés.
+    """
+    largest = map_data["Nuitees"].max()
+    if pd.isna(largest) or largest <= 0:
+        return
+    # Plotly Express donne au plus grand rond un diamètre de size_max x racine(2).
+    diameter = MAP_SIZE_MAX * 2**0.5 * (map_data["Nuitees"] / largest) ** 0.5
+    occupancy = map_data["Taux_occupation_chambres_pct"]
+    labels = map_data.assign(
+        Etiquette=map_data["Nuitees"].map(_short_number),
+        Interieur=diameter.ge(32),
+        Couleur=[
+            _label_color(value, occupancy.min(), occupancy.max()) for value in occupancy
+        ],
+    )
+    # Le fond de carte est toujours clair : sous un rond, le texte est foncé.
+    labels.loc[~labels["Interieur"], "Couleur"] = "#111111"
+    for (inside, color), group in labels.groupby(["Interieur", "Couleur"]):
+        figure.add_trace(
+            go.Scattermap(
+                lat=group["Latitude"],
+                lon=group["Longitude"],
+                # Point invisible : sa taille décale le texte sous les petits ronds.
+                mode="markers+text",
+                marker={"size": 1 if inside else 70, "opacity": 0},
+                text=group["Etiquette"],
+                textposition="middle center" if inside else "bottom center",
+                textfont={"size": 13, "color": color, "family": MAP_LABEL_FONT},
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+
+
 def _render_map(map_data: pd.DataFrame) -> tuple[object, bool]:
     """Dessine la carte et renvoie la région éventuellement sélectionnée."""
     if map_data.empty:
         st.info("Aucune région ne peut être positionnée sur la carte.")
         return None, False
 
-    st.markdown("**Carte des nuitées et de l'occupation**")
-    st.caption(
-        "Objectif visé : situer les régions les plus fréquentées et repérer "
-        "celles où l'occupation justifie un diagnostic plus approfondi."
+    render_chart_title(
+        "Nuitées et occupation par région",
+        "Permet de situer les régions les plus fréquentées et les mieux "
+        "occupées. Chaque point est placé au centre approximatif de la région.",
     )
-    st.markdown(
-        "La taille des points représente le volume de nuitées ; leur couleur "
-        "indique le taux moyen d'occupation des chambres."
+    st.caption(
+        "Taille et chiffre : nuitées (M = millions, k = milliers). "
+        "Couleur : occupation des chambres. "
+        "Cliquez sur une région pour voir son détail."
     )
     has_occupancy = map_data["Taux_occupation_chambres_pct"].notna().any()
     figure = px.scatter_map(
@@ -309,7 +430,8 @@ def _render_map(map_data: pd.DataFrame) -> tuple[object, bool]:
         size="Nuitees",
         color="Taux_occupation_chambres_pct" if has_occupancy else None,
         color_continuous_scale="Cividis",
-        size_max=38,
+        size_max=MAP_SIZE_MAX,
+        opacity=1,
         zoom=6.4,
         center={"lat": 46.8, "lon": 8.2},
         map_style="carto-positron",
@@ -336,9 +458,12 @@ def _render_map(map_data: pd.DataFrame) -> tuple[object, bool]:
     )
     figure.update_layout(
         height=500,
+        map_layers=_map_layers(),
         margin={"r": 0, "t": 0, "l": 0, "b": 0},
         legend_title_text="",
     )
+    figure.update_traces(unselected_marker_opacity=0.65)
+    _add_map_labels(figure, map_data)
     if has_occupancy:
         figure.update_layout(coloraxis_colorbar_title="Occupation (%)")
     selection = st.plotly_chart(
@@ -364,7 +489,81 @@ def _render_map(map_data: pd.DataFrame) -> tuple[object, bool]:
     return selected_region, True
 
 
-def _render_provenance(region_data: pd.DataFrame, period: str) -> None:
+def _render_ranking(
+    period_data: pd.DataFrame,
+    displayed_regions: list[str],
+    selected_region: str,
+) -> None:
+    """Classe les régions par nuitées et surligne la région étudiée.
+
+    Le rang et la part sont calculés sur toutes les régions suisses, même si
+    le filtre de typologie n'en affiche que quelques-unes.
+    """
+    totals = (
+        _without_national_total(period_data)
+        .groupby("Region_Nom")["Nuitees"]
+        .sum(min_count=1)
+        .dropna()
+        .sort_values(ascending=False)
+    )
+    if totals.empty or totals.sum() <= 0:
+        return
+    ranking = pd.DataFrame(
+        {
+            "Nuitees": totals,
+            "Part": totals / totals.sum() * 100,
+            "Rang": range(1, len(totals) + 1),
+        }
+    )
+    ranking = ranking[ranking.index.isin(displayed_regions)]
+    if ranking.empty:
+        return
+    names = [
+        f"{rank}. {_region_label(region)}"
+        for region, rank in zip(ranking.index, ranking["Rang"])
+    ]
+
+    with st.expander("Classement des régions par nuitées", expanded=False):
+        figure = go.Figure(
+            go.Bar(
+                x=ranking["Nuitees"],
+                y=names,
+                orientation="h",
+                marker_color=[
+                    COLOR_REGION if region == selected_region else COLOR_OTHERS
+                    for region in ranking.index
+                ],
+                text=[
+                    f"{_short_number(nights)} ({share:.1f} %)"
+                    for nights, share in zip(ranking["Nuitees"], ranking["Part"])
+                ],
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate="%{y}<br>%{x:,.0f} nuitées<extra></extra>",
+            )
+        )
+        figure.update_layout(
+            height=60 + 30 * len(ranking),
+            bargap=0.25,
+            margin={"t": 30, "b": 10, "l": 10, "r": 10},
+            xaxis={
+                "showticklabels": False,
+                "showgrid": False,
+                "zeroline": False,
+                "range": [0, ranking["Nuitees"].max() * 1.6],
+            },
+            yaxis={"autorange": "reversed", "title": ""},
+        )
+        st.plotly_chart(
+            style_plotly_figure(figure), width="stretch", key="region_ranking"
+        )
+        st.caption(
+            "En violet : la région étudiée. Entre parenthèses : la part des "
+            "nuitées en Suisse."
+        )
+
+
+def _render_provenance(region_data: pd.DataFrame) -> None:
     """Compare les nuitées des résidents suisses et des visiteurs étrangers."""
     swiss_nights = region_data["Suisse_Nuitees"].sum(min_count=1)
     foreign_nights = region_data["Etranger_Nuitees"].sum(min_count=1)
@@ -385,15 +584,15 @@ def _render_provenance(region_data: pd.DataFrame, period: str) -> None:
             "Nuitees": values,
             "Part_pct": percentages,
             "Texte": [
-                f"{format_number(value)} ({percentage:.1f} %)"
+                f"{percentage:.1f} %<br>{format_number(value)}"
                 for value, percentage in zip(values, percentages)
             ],
         }
     )
-    st.markdown(f"**Répartition des nuitées par origine — {period}**")
-    st.caption(
-        "Objectif visé : comprendre si la fréquentation de la région repose "
-        "davantage sur les résidents suisses ou sur les visiteurs étrangers."
+    render_chart_title(
+        "Nuitées par origine",
+        "Permet de voir si la région dépend surtout des résidents suisses ou "
+        "des visiteurs étrangers.",
     )
     figure = px.bar(
         chart_data,
@@ -404,38 +603,155 @@ def _render_provenance(region_data: pd.DataFrame, period: str) -> None:
         text="Texte",
         custom_data=["Part_pct"],
         color_discrete_map={
-            "Résidents suisses": "#0072B2",
-            "Visiteurs étrangers": "#D55E00",
+            "Résidents suisses": COLOR_SWISS,
+            "Visiteurs étrangers": COLOR_FOREIGN,
         },
         labels={"Nuitees": "Nuitées", "Origine": "", "Part_pct": "Part (%)"},
     )
     figure.update_traces(
-        textposition="inside",
-        insidetextanchor="middle",
+        textposition="outside",
+        textangle=0,
+        cliponaxis=False,
         hovertemplate=(
             "%{y}<br>Nuitées : %{x:,.0f}<br>Part : %{customdata[0]:.1f} %"
             "<extra></extra>"
         ),
     )
     figure.update_layout(
-        height=360,
+        height=380,
         showlegend=False,
-        xaxis={"tickformat": ",.0f", "title": "Nuitées sur la période"},
-        yaxis={"categoryorder": "array", "categoryarray": labels[::-1]},
-        margin={"t": 70, "b": 30},
+        xaxis={
+            "title": "Nuitées",
+            "showticklabels": False,
+            "showgrid": False,
+            "range": [0, max(values) * 1.75 or 1],
+        },
+        yaxis={
+            "categoryorder": "array",
+            "categoryarray": labels[::-1],
+            "tickvals": labels,
+            "ticktext": [label.replace(" ", "<br>") for label in labels],
+        },
+        bargap=0.18,
+        margin={"t": 25, "b": 30, "r": 20},
     )
     st.plotly_chart(style_plotly_figure(figure), width="stretch")
-    st.caption(
-        "**Ce que montre ce graphique :** les volumes et la part de chaque "
-        "clientèle dans les nuitées de la région sur la période choisie."
+
+
+def _country_columns(data: pd.DataFrame) -> dict[str, str]:
+    """Associe chaque pays étranger du fichier OFS à sa colonne de nuitées."""
+    countries = {}
+    for column in data.columns:
+        if not column.endswith("_Nuitées"):
+            continue
+        stem = column.removesuffix("_Nuitées")
+        if stem == "Suisse" or stem.startswith("Pays_de_provenance"):
+            continue
+        countries[COUNTRY_LABELS.get(stem, stem.replace("_", " "))] = column
+    return countries
+
+
+def _render_foreign_countries(region_data: pd.DataFrame, region_label: str) -> None:
+    """Montre les premiers pays étrangers, puis les mois d'un pays au choix."""
+    columns = _country_columns(region_data)
+    foreign_nights = region_data["Etranger_Nuitees"].sum(min_count=1)
+    if not columns or pd.isna(foreign_nights) or foreign_nights <= 0:
+        return
+    totals = pd.Series(
+        {
+            country: region_data[column].sum(min_count=1)
+            for country, column in columns.items()
+        }
     )
+    totals = totals[totals > 0].sort_values(ascending=False)
+    if totals.empty:
+        return
+
+    with st.expander("D'où viennent les visiteurs étrangers ?", expanded=False):
+        left_column, right_column = st.columns(2)
+        # Le choix est lu en premier : le pays choisi ressort dans le classement.
+        with right_column:
+            country = st.selectbox(
+                "Voir les mois d'un pays",
+                options=totals.index.tolist(),
+                key="foreign_country",
+            )
+        leading = totals.head(COUNTRIES_SHOWN)
+        with left_column:
+            render_chart_title(
+                f"Les {len(leading)} premiers pays ({region_label})",
+                "Part de chaque pays dans les nuitées étrangères de la région. Les "
+                "autres pays sont dans la liste à droite.",
+            )
+            ranking = go.Figure(
+                go.Bar(
+                    x=leading,
+                    y=leading.index,
+                    orientation="h",
+                    marker={
+                        "color": COLOR_FOREIGN,
+                        "opacity": [1 if c == country else 0.45 for c in leading.index],
+                    },
+                    text=[
+                        f"{_short_number(nights)} ({nights / foreign_nights * 100:.1f} %)"
+                        for nights in leading
+                    ],
+                    textposition="outside",
+                    cliponaxis=False,
+                    hovertemplate="%{y}<br>%{x:,.0f} nuitées<extra></extra>",
+                )
+            )
+            ranking.update_layout(
+                height=360,
+                bargap=0.25,
+                margin={"t": TOOLBAR_MARGIN, "b": 10, "l": 10, "r": 10},
+                xaxis={
+                    "showticklabels": False,
+                    "showgrid": False,
+                    "zeroline": False,
+                    "range": [0, leading.max() * 2.1],
+                },
+                yaxis={"autorange": "reversed", "title": ""},
+            )
+            st.plotly_chart(
+                style_plotly_figure(ranking), width="stretch", key="country_ranking"
+            )
+
+        with right_column:
+            monthly = (
+                region_data[region_data["Mois_No"].between(1, 12)]
+                .groupby("Mois_No")[columns[country]]
+                .mean()
+                .reindex(range(1, 13))
+            )
+            if monthly.notna().any():
+                months = go.Figure(
+                    go.Bar(
+                        x=MONTH_NAMES,
+                        y=monthly.tolist(),
+                        marker_color=COLOR_FOREIGN,
+                        hovertemplate="%{x}<br>%{y:,.0f} nuitées<extra></extra>",
+                    )
+                )
+                months.update_layout(
+                    height=340,
+                    margin={"t": TOOLBAR_MARGIN + 15, "b": 30, "l": 10, "r": 10},
+                    xaxis={
+                        "categoryorder": "array",
+                        "categoryarray": MONTH_NAMES,
+                    },
+                    yaxis={"tickformat": ",.0f", "title": "Nuitées moyennes"},
+                )
+                add_season_bands(months)
+                st.plotly_chart(
+                    style_plotly_figure(months), width="stretch", key="country_months"
+                )
 
 
 def _render_seasonality(
     monthly_data: pd.DataFrame,
     selected_region: str,
-    period: str,
-) -> tuple[str | None, str | None]:
+) -> None:
     """Compare la région à la moyenne mensuelle par région des autres régions filtrées."""
     regional_months = monthly_data[
         monthly_data["Region_Nom"].eq(selected_region)
@@ -443,12 +759,12 @@ def _render_seasonality(
     all_regions = _without_national_total(monthly_data)
     if regional_months.empty or all_regions.empty:
         st.info("Aucune donnée mensuelle suffisante pour comparer la saisonnalité.")
-        return None, None
+        return
 
-    st.markdown(f"**Profil saisonnier moyen — {period}**")
-    st.caption(
-        "Objectif visé : identifier les mois les plus forts et les plus faibles "
-        "pour la région, puis les comparer au profil des autres régions."
+    render_chart_title(
+        "Nuitées moyennes par mois",
+        "Permet de repérer les mois forts et les mois creux. Barres : région "
+        "choisie. Ligne pointillée : moyenne des autres régions affichées.",
     )
     regional_average = regional_months.groupby("Mois_No")["Nuitees"].mean()
     reference_regions = all_regions[
@@ -456,9 +772,9 @@ def _render_seasonality(
     ]
     if reference_regions.empty:
         reference_regions = all_regions
-        reference_label = "Moyenne de la région (par mois)"
+        reference_label = "Moyenne de la région"
     else:
-        reference_label = "Moyenne des autres régions (par région)"
+        reference_label = "Moyenne des autres régions"
     region_month_totals = (
         reference_regions.groupby(
             ["Annee", "Mois_No", "Region_Nom"], as_index=False
@@ -476,7 +792,7 @@ def _render_seasonality(
             x=MONTH_NAMES,
             y=regional_values.tolist(),
             name=_region_label(selected_region),
-            marker_color="#0072B2",
+            marker_color=COLOR_REGION,
             hovertemplate="%{x}<br>Nuitées moyennes : %{y:,.0f}<extra></extra>",
         )
     )
@@ -486,37 +802,31 @@ def _render_seasonality(
             y=reference_values.tolist(),
             name=reference_label,
             mode="lines+markers",
-            line={"color": "#D55E00", "dash": "dot", "width": 2},
+            line={
+                # Doit rester visible sur les barres comme sur le fond.
+                "color": "#F2F3F5" if st.context.theme.type == "dark" else "#1F2328",
+                "dash": "dot",
+                "width": 2.5,
+            },
             hovertemplate=(
                 "%{x}<br>Nuitées moyennes par région : %{y:,.0f}<extra></extra>"
             ),
         )
     )
     figure.update_layout(
-        height=360,
+        height=380,
         hovermode="x unified",
         yaxis={
             "tickformat": ",.0f",
-            "title": "Nuitées moyennes par région et par mois",
+            "title": "Nuitées",
         },
         xaxis={"categoryorder": "array", "categoryarray": MONTH_NAMES},
         legend_title_text="",
-        margin={"t": 70, "b": 30},
+        legend={"orientation": "h", "y": 1.12, "yanchor": "bottom", "x": 0},
+        margin={"t": TOOLBAR_MARGIN + 55, "b": 30},
     )
+    add_season_bands(figure)
     st.plotly_chart(style_plotly_figure(figure), width="stretch")
-    st.caption(
-        "**Ce que montre ce graphique :** la barre est la moyenne des nuitées "
-        "mensuelles de la région sélectionnée sur la période ; la ligne pointillée "
-        "est la moyenne par région des nuitées mensuelles des autres régions "
-        "filtrées. Les deux séries utilisent la même échelle."
-    )
-
-    available_months = regional_values.dropna()
-    if available_months.empty:
-        return None, None
-    strongest_month = MONTH_NAMES[int(available_months.idxmax()) - 1]
-    weakest_month = MONTH_NAMES[int(available_months.idxmin()) - 1]
-    return strongest_month, weakest_month
 
 
 def main() -> None:
@@ -540,29 +850,20 @@ def main() -> None:
         & regional_typologies
     ].copy()
 
-    render_journey_banner(1)
-    st.title(f"Diagnostic régional — Période {period}")
-    st.info(
-        "**Public cible :** hôteliers, offices du tourisme et décideurs régionaux "
-        "en Suisse.\n\n"
-        "**Problématique :** comprendre les écarts de fréquentation et la "
-        "saisonnalité, identifier les profils de clientèle et simuler des leviers "
-        "d'attractivité pour les mois creux.\n\n"
-        "**Objectifs du parcours :**\n"
-        "- **Objectif 1 — Diagnostiquer une région :** mesurer nuitées, occupation "
-        "et durée de séjour, puis examiner clientèle et atouts.\n"
-        "- **Objectif 2 — Comparer des régions :** confronter saisonnalité et "
-        "structure de clientèle.\n"
-        "- **Objectif 3 — Simuler la basse saison :** repérer les quatre mois "
-        "creux et estimer l'effet d'une hausse ciblée.\n"
-        "- **Objectif 4 — S'inspirer :** croiser les atouts régionaux et documenter "
-        "les sources, limites et l'usage de l'IA."
-    )
-    st.subheader("1. Vue d'ensemble et carte interactive")
+    st.title(f"Diagnostic régional ({period})")
     st.markdown(
-        "**Objectif :** repérer les régions les plus fréquentées et les niveaux "
-        "d'occupation, puis sélectionner une région pour approfondir son diagnostic."
+        "Qui vient dans votre région, quand, et où reste-t-il de la place ?"
     )
+    with st.expander("À propos de cette application"):
+        st.markdown(
+            "**Public cible :** hôteliers en Suisse.\n\n"
+            "**But :** comprendre la fréquentation de sa région et repérer les "
+            "mois creux.\n\n"
+            "1. **Diagnostiquer** une région : nuitées, occupation, clientèle.\n"
+            "2. **Comparer** sa saisonnalité avec celle d'autres régions.\n"
+            "3. **S'inspirer** des régions au même profil, mais plus régulières."
+        )
+    st.subheader("Vue d'ensemble")
 
     if filtered_data.empty:
         st.info(
@@ -598,7 +899,7 @@ def main() -> None:
     )
     kpi_columns = st.columns(3)
     kpi_columns[0].metric(
-        "Total des nuitées (Période)",
+        "Nuitées",
         format_number(total_nights),
         help=(
             "Somme totale des nuitées hôtelières enregistrées sur la période et "
@@ -606,16 +907,15 @@ def main() -> None:
         ),
     )
     kpi_columns[1].metric(
-        "Taux moyen d'occupation des chambres",
-        f"{average_occupancy:.1f} %" if pd.notna(average_occupancy) else "—",
+        "Occupation des chambres",
+        f"{average_occupancy:.1f} %" if pd.notna(average_occupancy) else "n. d.",
         help=(
-            "Moyenne du taux d'occupation net/brut des chambres d'hôtel selon "
-            "les données OFS."
+            "Moyenne mensuelle du taux d'occupation des chambres (OFS)."
         ),
     )
     kpi_columns[2].metric(
-        "Durée moyenne de séjour (nuits / arrivée)",
-        f"{average_stay:.1f} nuits" if pd.notna(average_stay) else "—",
+        "Durée moyenne de séjour",
+        f"{average_stay:.1f} nuits" if pd.notna(average_stay) else "n. d.",
         help=(
             "Rapport entre le nombre total de nuitées et le nombre total "
             "d'arrivées (estimation de la durée moyenne de séjour)."
@@ -690,15 +990,9 @@ def main() -> None:
 
     if map_data.empty:
         st.caption("Aucune donnée cartographique exploitable pour cette sélection.")
-    else:
-        st.caption(
-            f"{len(map_data)} région(s) affichée(s). Les positions sont des centres "
-            "indicatifs ; pour les régions sans coordonnées dans le CSV, le point "
-            "cartographique est estimé et ne représente pas une frontière."
-        )
 
     active_region = st.selectbox(
-        "Région sélectionnée pour l'analyse détaillée :",
+        "Région à analyser",
         options=list(display_to_region),
         key="region_selector",
     )
@@ -714,8 +1008,15 @@ def main() -> None:
     st.session_state["_diagnostic_shared_region"] = selected_region
     st.session_state["_last_region_selector"] = active_region
 
+    _render_ranking(
+        select_period_rows(
+            data[data["Annee"].between(start_year, end_year) & regional_typologies]
+        ),
+        available_regions,
+        selected_region,
+    )
     st.divider()
-    st.subheader(f"2. Diagnostic détaillé — {_region_label(selected_region)}")
+    st.subheader(_region_label(selected_region))
     region_data = period_rows[
         period_rows["Region_Nom"].eq(selected_region)
     ].copy()
@@ -763,12 +1064,12 @@ def main() -> None:
     )
     detail_kpis[1].metric(
         "Part des visiteurs étrangers",
-        f"{foreign_share:.1f} %" if pd.notna(foreign_share) else "—",
+        f"{foreign_share:.1f} %" if pd.notna(foreign_share) else "n. d.",
         help="Nuitées étrangères ÷ nuitées totales × 100.",
     )
     detail_kpis[2].metric(
         "Durée moyenne de séjour",
-        f"{region_stay:.1f} nuits" if pd.notna(region_stay) else "—",
+        f"{region_stay:.1f} nuits" if pd.notna(region_stay) else "n. d.",
         help="Nuitées de la région ÷ arrivées de la région.",
     )
     render_capacity_demand(business_report)
@@ -779,56 +1080,12 @@ def main() -> None:
     ].copy()
     left_column, right_column = st.columns(2)
     with left_column:
-        _render_provenance(region_data, period)
+        _render_provenance(region_data)
     with right_column:
-        strongest_month, weakest_month = _render_seasonality(
-            monthly_data,
-            selected_region,
-            period,
-        )
+        _render_seasonality(monthly_data, selected_region)
     render_clientele_seasonality(business_report)
+    _render_foreign_countries(region_data, _region_label(selected_region))
 
-    if pd.notna(foreign_share):
-        if foreign_share > 50:
-            audience_reading = (
-                f"La clientèle étrangère est majoritaire ({foreign_share:.1f} % "
-                "des nuitées)"
-            )
-        elif foreign_share < 50:
-            audience_reading = (
-                f"La clientèle suisse est majoritaire "
-                f"({100 - foreign_share:.1f} % des nuitées)"
-            )
-        else:
-            audience_reading = (
-                "Les nuitées sont réparties à parts égales entre les clientèles"
-            )
-    else:
-        audience_reading = (
-            "La répartition des clientèles n'est pas calculable avec les données "
-            "disponibles"
-        )
-
-    seasonality_reading = (
-        f"Le mois le plus fréquenté est {strongest_month} et le moins fréquenté "
-        f"est {weakest_month}."
-        if strongest_month and weakest_month
-        else "Les données mensuelles ne permettent pas d'identifier les mois extrêmes."
-    )
-    if pd.notna(foreign_share) and foreign_share > 50:
-        action = (
-            "Tester des offres destinées aussi à la clientèle suisse pendant les "
-            "mois faibles, en valorisant les atouts locaux."
-        )
-    else:
-        action = (
-            "Tester des offres ciblées sur des clientèles étrangères pendant les "
-            "mois faibles, en s'appuyant sur les atouts locaux."
-        )
-    st.info(
-        f"**💡 Analyse & Piste d'action**  \n{audience_reading}. "
-        f"{seasonality_reading} **Piste :** {action}"
-    )
     render_executive_summary(
         business_report,
         _region_label(selected_region),
@@ -836,8 +1093,7 @@ def main() -> None:
     )
     render_page_transition(
         "pages/Analyse.py",
-        "2. Comparaison multi-régions",
-        "Comparez cette région avec d'autres profils suisses.",
+        "Comparer cette région avec d'autres",
     )
 
 

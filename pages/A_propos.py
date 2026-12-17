@@ -6,19 +6,14 @@ from src.dashboard_utils import render_accessibility_control
 
 
 render_accessibility_control()
-st.title("Méthodologie, Sources & Transparence (IA)")
-st.info(
-    "Cette page documente les données, les choix méthodologiques, l'usage des "
-    "outils d'intelligence artificielle et les étapes nécessaires pour reproduire "
-    "l'application localement."
-)
+st.title("Sources et méthode")
 st.subheader("Objectifs du projet et questions métier")
 st.table(
     [
         {
             "Objectif": "1. Diagnostiquer une région",
             "Page et visualisations": (
-                "Diagnostic régional — carte, indicateurs, clientèle et profil "
+                "Diagnostic régional : carte, indicateurs, clientèle et profil "
                 "saisonnier"
             ),
             "Question métier": (
@@ -29,7 +24,7 @@ st.table(
         {
             "Objectif": "2. Comparer plusieurs régions",
             "Page et visualisations": (
-                "Comparaison multi-régions — courbes mensuelles, heatmap et barres "
+                "Comparaison des régions : courbes mensuelles, heatmap et barres "
                 "de clientèle"
             ),
             "Question métier": (
@@ -38,25 +33,13 @@ st.table(
             ),
         },
         {
-            "Objectif": "3. Simuler une action hors-saison",
+            "Objectif": "3. S'inspirer d'autres régions",
             "Page et visualisations": (
-                "Simulation & Pistes — mois creux, scénario de hausse et barres "
-                "historique/simulation"
+                "Comparaison des régions : tableau des régions au même profil"
             ),
             "Question métier": (
-                "Quel gain théorique représenterait une hausse ciblée pendant les "
-                "mois les moins fréquentés ?"
-            ),
-        },
-        {
-            "Objectif": "4. S'inspirer et documenter",
-            "Page et visualisations": (
-                "Simulation & Pistes — atouts d'autres régions ; Méthodologie & "
-                "Sources — documentation"
-            ),
-            "Question métier": (
-                "Quelles pratiques peuvent inspirer une action locale, et quelles "
-                "sont les limites des données et du scénario ?"
+                "Quelles régions au même profil ont une fréquentation plus "
+                "régulière sur l'année ?"
             ),
         },
     ]
@@ -109,10 +92,8 @@ with sources_tab:
         - **Arrivée :** arrivée d'un hôte dans un établissement ; elle ne correspond
           pas à une nuitée.
         - **Durée moyenne estimée :** nuitées totales divisées par arrivées totales.
-        - **Part mensuelle des nuitées :** nuitées du mois divisées par le total
-          des nuitées de la région sur la période observée. Les parts des douze
-          mois totalisent 100 % lorsque la période comprend des données pour
-          chaque mois.
+        - **Part mensuelle des nuitées :** moyenne des nuitées du mois divisée par
+          le total d'une année moyenne. Les douze mois totalisent 100 %.
         """
     )
     st.caption(
@@ -133,6 +114,12 @@ with scope_tab:
         la fréquentation, sa saisonnalité et la structure de clientèle avec un
         périmètre commun aux régions.
 
+        ### Année 2026 incomplète
+
+        Les données 2026 s'arrêtent en août. Les profils mensuels utilisent donc
+        des moyennes par mois, pas des sommes, pour ne pas sous-estimer septembre
+        à décembre.
+
         ### Météo et prix hôteliers
 
         Les variables météorologiques et les prix n'ont pas été intégrés :
@@ -150,9 +137,6 @@ with scope_tab:
         - Le total national « Suisse » n'est pas ajouté aux totaux des régions.
         - Les atouts régionaux sont descriptifs et ne prouvent pas qu'un événement,
           une attraction ou une offre particulière cause un niveau de fréquentation.
-        - Le simulateur applique une hausse hypothétique aux mois retenus comme
-          creux. Il ne modélise ni les limites de capacité, ni les prix, ni les
-          réactions des visiteurs ou les transferts de clientèle entre régions.
         """
     )
 
@@ -179,7 +163,7 @@ with ai_tab:
         données. L'équipe les a confrontées aux fichiers OFS et au code du projet,
         a vérifié les agrégations et les règles de calcul, a exécuté le pipeline
         et les pages, puis a ajusté les visualisations après inspection de leur
-        rendu. Les interprétations et recommandations restent à valider avec les
+        rendu. Les interprétations restent à valider avec les
         données et le contexte de terrain.
         """
     )
@@ -192,7 +176,7 @@ with guide_tab:
     st.header("Guide technique et reproductibilité")
     st.markdown(
         """
-        Exécutez les commandes depuis la **racine du dépôt**. Il faut Python 3.10
+        Exécutez les commandes depuis la **racine du dépôt**. Il faut Python 3.11
         ou une version ultérieure, `pip` et les deux classeurs OFS dans `data/raw/`.
         """
     )

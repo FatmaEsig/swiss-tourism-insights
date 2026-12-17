@@ -1,5 +1,6 @@
 """Fonctions partagées par l'application et ses pages Streamlit."""
 
+import base64
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -10,15 +11,31 @@ import streamlit as st
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DATA_PATH = ROOT_DIR / "data" / "processed" / "master_data.csv"
+LOGO_DIR = ROOT_DIR / "assets"
 
 MONTH_NAMES = [
     "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
     "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
 ]
-JOURNEY_STEPS = (
-    "Diagnostic régional",
-    "Comparaison multi-régions",
-    "Simulation & Pistes",
+
+# Une couleur garde le même sens sur toutes les pages (daltonisme : Okabe-Ito).
+COLOR_SWISS = "#0072B2"
+COLOR_FOREIGN = "#D55E00"
+COLOR_REGION = "#8A63D2"
+COLOR_SELECTION = "#D3222A"  # filtres sélectionnés (rouge du logo)
+
+# Espace libre en haut des graphiques pour la barre d'outils Plotly, qui
+# apparaît au survol et ne doit pas recouvrir la légende.
+TOOLBAR_MARGIN = 45
+
+# Saisons météorologiques : premier et dernier mois (0 = janvier), nom, teinte.
+# Ni bleu, ni orange, ni violet : ces couleurs ont déjà un sens dans l'application.
+SEASONS = (
+    (0, 1, "Hiver", "rgba(128, 136, 144, 0.18)"),
+    (2, 4, "Printemps", "rgba(90, 170, 90, 0.13)"),
+    (5, 7, "Été", "rgba(235, 200, 40, 0.17)"),
+    (8, 10, "Automne", "rgba(150, 100, 60, 0.14)"),
+    (11, 11, "Hiver", "rgba(128, 136, 144, 0.18)"),
 )
 
 REQUIRED_COLUMNS = {
@@ -176,13 +193,54 @@ def _accessibility_preferences() -> tuple[float, str, float]:
 def style_plotly_figure(figure: go.Figure) -> go.Figure:
     """Adapte la police Plotly aux préférences d'accessibilité."""
     scale, family, _ = _accessibility_preferences()
+    font = {
+        "size": round(14 * scale),
+        "family": family,
+        "color": "#D5D8DE" if st.context.theme.type == "dark" else "#40434F",
+    }
     figure.update_layout(
-        font={
-            "size": round(14 * scale),
-            "family": family,
-        }
+        font=font,
+        legend_font=font,
+        legend_title_font=font,
+        coloraxis_colorbar_tickfont=font,
+        coloraxis_colorbar_title_font=font,
+        separators=". ",
     )
+    figure.update_xaxes(tickfont=font, title_font=font)
+    figure.update_yaxes(tickfont=font, title_font=font)
     return figure
+
+
+def add_season_bands(figure: go.Figure) -> None:
+    """Colore le fond d'un graphique mensuel selon les saisons.
+
+    Les teintes sont très claires et chaque saison est nommée : l'information ne
+    dépend pas de la couleur. Décembre a la même teinte que janvier et février.
+    """
+    for start, end, name, color in SEASONS:
+        figure.add_vrect(
+            x0=start - 0.5,
+            x1=end + 0.5,
+            fillcolor=color,
+            layer="below",
+            line_width=0,
+        )
+        if end > start:
+            figure.add_annotation(
+                x=(start + end) / 2,
+                y=1,
+                yref="paper",
+                yanchor="bottom",
+                text=name,
+                showarrow=False,
+                font_size=12,
+            )
+    figure.update_xaxes(range=[-0.5, 11.5])
+
+
+def render_chart_title(title: str, explanation: str) -> None:
+    """Affiche un titre court ; l'explication apparaît au survol du « ? »."""
+    st.markdown(f"**{title}**", help=explanation)
 
 
 def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
@@ -211,6 +269,8 @@ def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
     }}
     [data-testid="stAppViewContainer"] [data-testid="stCaptionContainer"] {{
         font-family: {family} !important;
+        color: inherit !important;
+        opacity: 0.85 !important;
         font-size: {caption_size}px !important;
         line-height: {line_height} !important;
     }}
@@ -237,12 +297,77 @@ def apply_accessibility_styles(fig: go.Figure | None = None) -> None:
     [data-testid="stAppViewContainer"] [data-testid="stTable"] th,
     [data-testid="stAppViewContainer"] [data-testid="stTable"] td {{
         font-family: {family} !important;
+        color: inherit !important;
         font-size: {body_size}px !important;
         line-height: {line_height} !important;
+    }}
+    /* Filtres : nom complet (sur deux lignes si besoin) et rouge du logo,
+       lisible avec du texte blanc en mode clair comme en mode sombre. */
+    [data-testid="stMultiSelect"] [role="group"],
+    [data-testid="stMultiSelect"] [data-testid="stMultiSelectTagsContainer"] {{
+        max-height: none !important;
+    }}
+    [data-testid="stMultiSelect"] [data-tag] {{
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 28px !important;
+        padding-top: 3px !important;
+        padding-bottom: 3px !important;
+        line-height: 1.25 !important;
+        background-color: {COLOR_SELECTION} !important;
+        color: #FFFFFF !important;
+    }}
+    [data-testid="stMultiSelect"] [data-tag] > span[title] {{
+        max-width: none !important;
+        overflow: visible !important;
+        white-space: normal !important;
+    }}
+    [data-testid="stTable"] thead th,
+    [data-testid="stTable"] thead th * {{
+        font-weight: 700 !important;
+    }}
+    [data-testid="stTable"] thead th {{
+        background-color: rgba(128, 136, 144, 0.18) !important;
+    }}
+    .st-key-inspiration tbody tr:first-child > * {{
+        background-color: {COLOR_REGION}2E !important;
+    }}
+    .st-key-inspiration tbody tr:first-child th *,
+    .st-key-inspiration tbody td:nth-of-type(1) * {{
+        font-weight: 700 !important;
     }}
     </style>
     """
     st.markdown(css, unsafe_allow_html=True)
+
+
+@st.cache_data(show_spinner=False)
+def _logo_image(dark_mode: bool) -> str:
+    """Prépare le logo pour la page, avec un mât clair en mode sombre."""
+    path = LOGO_DIR / ("logo_sombre.png" if dark_mode else "logo.png")
+    if not path.exists():
+        return ""
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return (
+        f'<img src="data:image/png;base64,{encoded}" alt="" '
+        'style="height:100px;width:auto;flex-shrink:0">'
+    )
+
+
+def _render_app_header() -> None:
+    """Affiche le logo et le nom de l'application."""
+    scale, family, _ = _accessibility_preferences()
+    st.markdown(
+        '<div style="display:flex;align-items:center;gap:1.25rem">'
+        f"{_logo_image(st.context.theme.type == 'dark')}"
+        f'<div style="font-family:{family.replace(chr(34), chr(39))};line-height:1.25">'
+        f'<div style="font-size:{round(30 * scale)}px;font-weight:700">'
+        "Swiss Tourism Insights</div>"
+        f'<div style="font-size:{round(17 * scale)}px">'
+        "Comprendre la fréquentation des hôtels en Suisse</div>"
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
 
 
 def render_accessibility_control() -> None:
@@ -253,7 +378,9 @@ def render_accessibility_control() -> None:
         "Sans-serif (moderne)",
     )
 
-    _, control_column = st.columns([5, 1])
+    title_column, control_column = st.columns([3, 1], vertical_alignment="center")
+    with title_column:
+        _render_app_header()
     with control_column:
         with st.popover(":material/accessibility: Accessibilité"):
             st.selectbox(
@@ -284,32 +411,12 @@ def render_source_note() -> None:
 
             **Définitions :** une *nuitée* est une nuit passée dans un hébergement ;
             une *arrivée* est le début d'un séjour ; la durée moyenne est
-            `nuitées ÷ arrivées`. La simulation est un scénario indicatif, pas une
-            prévision économétrique.
+            `nuitées ÷ arrivées`.
             """
         )
 
 
-def render_journey_banner(active_step: int) -> None:
-    """Affiche l'étape active du parcours analytique en trois pages."""
-    if active_step not in range(1, len(JOURNEY_STEPS) + 1):
-        raise ValueError(f"Étape de parcours invalide : {active_step}")
-
-    with st.container(border=True):
-        columns = st.columns(len(JOURNEY_STEPS))
-        for step_number, (column, title) in enumerate(
-            zip(columns, JOURNEY_STEPS),
-            start=1,
-        ):
-            label = f"Étape {step_number}/3\n{title}"
-            if step_number == active_step:
-                column.info(f"**{label}**")
-            else:
-                column.caption(label)
-
-
-def render_page_transition(target_page: str, label: str, description: str) -> None:
+def render_page_transition(target_page: str, label: str) -> None:
     """Ajoute un lien direct vers l'étape suivante du parcours."""
     with st.container(border=True):
-        st.markdown(f"**Étape suivante :** {description}")
-        st.page_link(target_page, label=label)
+        st.page_link(target_page, label=label, icon=":material/arrow_forward:")
